@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
+import Dispatch
 import Testing
+import vmnet
 
 @testable import RuntimeMacOS
 
@@ -73,6 +75,201 @@ struct GuestDHCPServerTests {
         #expect(missing.packetSize == 1518)
         #expect(GuestDHCPServer.interfaceSettings(macAddress: "nonsense", maxPacketSize: 0, defaultPacketSize: 1518).mac == [])
     }
+
+    private func server(_ fake: FakeDHCPInterface, timeout: Duration = .seconds(10)) -> GuestDHCPServer {
+        GuestDHCPServer(lease: Self.lease, interface: fake.interface, startTimeout: timeout)
+    }
+
+    /// Returns once every block queued on the server's queue before the call has run; `stop` is a barrier on that queue.
+    private func drain(_ server: GuestDHCPServer) async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                server.stop()
+                continuation.resume()
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSuccessfulStartSetsTheEventCallbackAndStopsNothing() async throws {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer())
+        let server = server(fake)
+        try await server.start(on: Self.network)
+        #expect(fake.starts == 1)
+        #expect(fake.eventCallbacks == 1)
+        #expect(fake.stops == 0)
+        await drain(server)
+        #expect(fake.stops == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aFailureStatusFailsTheStartAndStopsTheInterfaceOnce() async {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer(status: .VMNET_INVALID_ARGUMENT))
+        let server = server(fake)
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_INVALID_ARGUMENT)) {
+            try await server.start(on: Self.network)
+        }
+        await drain(server)
+        #expect(fake.stops == 1)
+        #expect(fake.eventCallbacks == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aMissingMACAddressFailsTheStartAndStopsTheInterfaceOnce() async {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer(mac: [1, 2, 3]))
+        let server = server(fake)
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_SUCCESS)) {
+            try await server.start(on: Self.network)
+        }
+        await drain(server)
+        #expect(fake.stops == 1)
+        #expect(fake.eventCallbacks == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func noAnswerFailsTheStartAfterTheTimeoutAndStopsTheInterfaceOnce() async {
+        let fake = FakeDHCPInterface()
+        let server = server(fake, timeout: .milliseconds(50))
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_FAILURE)) {
+            try await server.start(on: Self.network)
+        }
+        await drain(server)
+        #expect(fake.stops == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aCompletionAfterTheTimeoutStoresNothingAndAddsNoStop() async {
+        let fake = FakeDHCPInterface()
+        let server = server(fake, timeout: .milliseconds(50))
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_FAILURE)) {
+            try await server.start(on: Self.network)
+        }
+        fake.complete(with: FakeDHCPInterface.answer())
+        await drain(server)
+        await drain(server)
+        #expect(fake.stops == 1)
+        #expect(fake.eventCallbacks == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cancellingTheCallerEndsTheStartAndStopsTheInterfaceOnce() async {
+        let fake = FakeDHCPInterface()
+        let server = server(fake)
+        let task = Task { try await server.start(on: Self.network) }
+        while !fake.isWaitingForCompletion {
+            await Task.yield()
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        task.cancel()
+        await #expect(throws: CancellationError.self) {
+            try await task.value
+        }
+        #expect(clock.now - started < .seconds(1))
+        fake.complete(with: FakeDHCPInterface.answer())
+        await drain(server)
+        #expect(fake.stops == 1)
+        #expect(fake.eventCallbacks == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aRefusedEventCallbackFailsTheStartAndStopsTheInterfaceOnce() async {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer(), eventStatus: .VMNET_INVALID_ARGUMENT)
+        let server = server(fake)
+        await #expect(throws: GuestDHCPServer.watchFailure(.VMNET_INVALID_ARGUMENT)) {
+            try await server.start(on: Self.network)
+        }
+        await drain(server)
+        #expect(fake.stops == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aStartThatReturnsNoInterfaceFailsWithoutAStop() async {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer(), returnsReference: false)
+        let server = server(fake)
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_FAILURE)) {
+            try await server.start(on: Self.network)
+        }
+        await drain(server)
+        #expect(fake.stops == 0)
+        #expect(fake.eventCallbacks == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aStopDuringAPendingStartStopsTheInterfaceAndFailsTheStart() async {
+        let fake = FakeDHCPInterface()
+        let server = server(fake)
+        let task = Task { try await server.start(on: Self.network) }
+        while !fake.isWaitingForCompletion {
+            await Task.yield()
+        }
+        await drain(server)
+        fake.complete(with: FakeDHCPInterface.answer())
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_FAILURE)) {
+            try await task.value
+        }
+        #expect(fake.stops == 1)
+        #expect(fake.eventCallbacks == 0)
+        await drain(server)
+        #expect(fake.stops == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSecondStartIsRefusedBeforeItCallsVmnet() async throws {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer())
+        let server = server(fake)
+        try await server.start(on: Self.network)
+        await #expect(throws: RuntimeFailure.invalidState("the DHCP server is already started")) {
+            try await server.start(on: Self.network)
+        }
+        #expect(fake.starts == 1)
+        #expect(fake.stops == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSecondStartDuringAPendingStartIsRefusedAndTheFirstCompletes() async throws {
+        let fake = FakeDHCPInterface()
+        let server = server(fake)
+        let first = Task { try await server.start(on: Self.network) }
+        while !fake.isWaitingForCompletion {
+            await Task.yield()
+        }
+        await #expect(throws: RuntimeFailure.invalidState("the DHCP server is already started")) {
+            try await server.start(on: Self.network)
+        }
+        #expect(fake.starts == 1)
+        fake.complete(with: FakeDHCPInterface.answer())
+        try await first.value
+        #expect(fake.eventCallbacks == 1)
+        #expect(fake.stops == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aStartIsAcceptedAfterAFailedStart() async throws {
+        let fake = FakeDHCPInterface()
+        let server = server(fake, timeout: .milliseconds(50))
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_FAILURE)) {
+            try await server.start(on: Self.network)
+        }
+        await #expect(throws: GuestDHCPServer.startFailure(.VMNET_FAILURE)) {
+            try await server.start(on: Self.network)
+        }
+        #expect(fake.starts == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aStartIsAcceptedAfterAStop() async throws {
+        let fake = FakeDHCPInterface(answer: FakeDHCPInterface.answer())
+        let server = server(fake)
+        try await server.start(on: Self.network)
+        server.stop()
+        try await server.start(on: Self.network)
+        #expect(fake.starts == 2)
+        #expect(fake.eventCallbacks == 2)
+    }
+
+    /// A network reference the fake never dereferences.
+    private static var network: vmnet_network_ref { vmnet_network_ref(bitPattern: 0x2000)! }
 
     private static func respond(_ frame: [UInt8]) -> (request: DHCPMessage.Kind, replyKind: DHCPMessage.Kind, reply: [UInt8])? {
         GuestDHCPServer.respond(to: frame, lease: lease, serverMAC: server)

@@ -446,11 +446,11 @@ public final class VsockPortListener: Sendable {
 }
 
 /// Hands the first connection a vsock listener accepts to one waiting task.
-private final class VsockAcceptor: NSObject, VZVirtioSocketListenerDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<FileHandle, any Error>?
-    private var accepted: FileHandle?
-    private var finished = false
+///
+/// A connection that arrives before or during the wait is the outcome; one that arrives after the wait ended, or
+/// as a second connection, is accepted and released at once, which closes its descriptor.
+final class VsockAcceptor: NSObject, VZVirtioSocketListenerDelegate, Sendable {
+    private let wait = CallbackWait<FileHandle>()
 
     func listener(
         _ listener: VZVirtioSocketListener, shouldAcceptNewConnection connection: VZVirtioSocketConnection,
@@ -466,38 +466,14 @@ private final class VsockAcceptor: NSObject, VZVirtioSocketListenerDelegate, @un
     }
 
     func connection(timeout: Duration, port: UInt32) async throws -> FileHandle {
-        try await withCheckedThrowingContinuation { cc in
-            let ready: FileHandle? = lock.withLock {
-                if let accepted {
-                    return accepted
-                }
-                continuation = cc
-                return nil
-            }
-            if let ready {
-                cc.resume(returning: ready)
-                return
-            }
-            Task {
-                try? await Task.sleep(for: timeout)
-                self.finish(.failure(RuntimeFailure.timeout("the guest did not connect to vsock port \(port)")))
-            }
+        try await wait.wait(timeout: timeout) {
+            RuntimeFailure.timeout("the guest did not connect to vsock port \(port)")
         }
     }
 
-    private func finish(_ result: Result<FileHandle, any Error>) {
-        let waiting: CheckedContinuation<FileHandle, any Error>? = lock.withLock {
-            guard !finished else {
-                return nil
-            }
-            if continuation == nil, case .success(let handle) = result {
-                accepted = handle
-                return nil
-            }
-            finished = true
-            defer { continuation = nil }
-            return continuation
-        }
-        waiting?.resume(with: result)
+    /// Records the first result for the waiter; a later result is dropped and a dropped handle closes its descriptor.
+    @discardableResult
+    func finish(_ result: Result<FileHandle, any Error>) -> Bool {
+        wait.finish(result)
     }
 }
