@@ -1,0 +1,17 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Christian Semmelmann
+# SPDX-License-Identifier: Apache-2.0
+
+# Stand-in for git. Records its arguments in STUB_LOG. 'clone' creates the .git directory inside
+# its last argument unless STUB_GIT_STATUS is non-zero. 'remote get-url origin' prints STUB_GIT_ORIGIN
+# (default: the allow-listed repository); 'cat-file' exits with STUB_GIT_CAT_FILE_STATUS (default 0).
+# Every command exits with STUB_GIT_STATUS (default 0) except 'cat-file', and prints nothing else.
+printf 'git %s\n' "$*" >>"${STUB_LOG:?}"
+case " $* " in
+    *" remote get-url origin "*) printf '%s\n' "${STUB_GIT_ORIGIN:-https://github.com/extra-code/container.git}" ;;
+    *" cat-file "*) [[ "${STUB_GIT_STATUS:-0}" == 0 ]] && exit "${STUB_GIT_CAT_FILE_STATUS:-0}" ;;
+esac
+if [[ "${1:-}" == clone && "${STUB_GIT_STATUS:-0}" == 0 ]]; then
+    mkdir -p "${!#}/.git"
+fi
+exit "${STUB_GIT_STATUS:-0}"

@@ -1,0 +1,32 @@
+{
+  "originHash" : "1b059f3b29ed28f645812b1c7520a7c6406ff6e2deb7181badb05a4050af907b",
+  "pins" : [
+    {
+      "identity" : "async-http-client",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-server/async-http-client.git",
+      "state" : {
+        "revision" : "4b99975677236d13f0754339864e5360142ff5a1",
+        "version" : "1.30.3"
+      }
+    },
+    {
+      "identity" : "container",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/someone-else/container.git",
+      "state" : {
+        "revision" : "c1e229c92ed4629979d5a1315f2bbced147747fc"
+      }
+    },
+    {
+      "identity" : "containerization",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/containerization.git",
+      "state" : {
+        "revision" : "6b2f5bcb1b3b4d2f1e4f9d1d2a7c6a0a1b3c5d7e",
+        "version" : "0.30.0"
+      }
+    }
+  ],
+  "version" : 3
+}
