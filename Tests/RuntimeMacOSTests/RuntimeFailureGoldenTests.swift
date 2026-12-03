@@ -21,7 +21,7 @@ struct RuntimeFailureGoldenTests {
 
     struct Row: Sendable, CustomTestStringConvertible {
         let name: String
-        let make: @Sendable () -> any Error
+        let make: @Sendable () async -> any Error
         let description: String
         /// Where the plugin forwards the error with its own code and message, or `nil` when it reports something else instead.
         let forward: (site: Site, code: ContainerizationError.Code, message: String)?
@@ -44,7 +44,9 @@ struct RuntimeFailureGoldenTests {
         let overlay = "the overlay in /Users/u/VM.bundle does not stack on /Users/u/Base.bundle/Disk.img: the image is not a stack"
         let mismatch =
             "the guest agent reports version \"2 0.1.0\", this runtime speaks protocol 1; update the agent with parbake agent install"
+        let securityCut = "security wrote more than 8388608 bytes of output"
         let lostCancelled = "lost process p1 in the guest: CancellationError()"
+        let cancelled = "the operation was cancelled"
         return [
             Row(
                 name: "notAbsolute", make: { makeNotAbsolute() }, description: notAbsolute, forward: (.lifecycle, .invalidArgument, notAbsolute)),
@@ -59,6 +61,12 @@ struct RuntimeFailureGoldenTests {
                 name: "agentVersionMismatch", make: { makeMismatch() }, description: mismatch, forward: (.agentNotReady, .timeout, notReadyPrefix + mismatch)),
             Row(
                 name: "processLost", make: { makeLost() }, description: lostCancelled, forward: nil),
+            Row(
+                name: "securityOutputCut", make: { await makeSecurityCut() }, description: securityCut,
+                forward: (.lifecycle, .internalError, securityCut)),
+            Row(
+                name: "cancellation", make: { CancellationError() }, description: "CancellationError()",
+                forward: (.lifecycle, .interrupted, cancelled)),
         ]
     }()
 
@@ -77,6 +85,22 @@ struct RuntimeFailureGoldenTests {
             reason: "the image is not a stack")
     }
     static func makeMismatch() -> any Error { RuntimeFailure.agentVersionMismatch(agentVersion: "2 0.1.0") }
+    /// The failure of `security` with a stub that writes more than the default capture limit to standard output.
+    static func makeSecurityCut() async -> any Error {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("security-stub-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tool = directory.appendingPathComponent("security")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let script = "#!/bin/sh\ncat > /dev/null\nhead -c \(HostProcess.defaultCaptureLimit + 1) /dev/zero\n"
+            try Data(script.utf8).write(to: tool)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: tool.path)
+            _ = try await GuestCredentials.security(["find-generic-password"], securityPath: tool.path)
+            return RuntimeFailure.internalError("the stub's output was not cut")
+        } catch {
+            return error
+        }
+    }
     static func makeLost() -> any Error { RuntimeFailure.processLost(id: "p1", cause: "\(CancellationError())") }
 
     /// What the plugin forwards for `error` at `site`. Only `.lifecycle` calls production code; the other two sites
@@ -93,16 +117,16 @@ struct RuntimeFailureGoldenTests {
     }
 
     @Test(arguments: rows)
-    func testDescriptionIsPinned(row: Row) {
-        let error = row.make()
+    func testDescriptionIsPinned(row: Row) async {
+        let error = await row.make()
         #expect("\(error)" == row.description)
         #expect(String(describing: error) == row.description)
     }
 
     @Test(arguments: rows.filter { $0.forward != nil })
-    func testForwardedErrorIsPinned(row: Row) throws {
+    func testForwardedErrorIsPinned(row: Row) async throws {
         let expected = try #require(row.forward)
-        let forwarded = try #require(Self.forwarded(row.make(), at: expected.site))
+        let forwarded = try #require(Self.forwarded(await row.make(), at: expected.site))
         #expect(forwarded.code == expected.code)
         #expect(forwarded.message == expected.message)
     }

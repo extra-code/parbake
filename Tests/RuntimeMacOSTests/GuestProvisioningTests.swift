@@ -467,6 +467,15 @@ struct GuestSecurityRunnerTests {
         #expect(result.errorOutput == "user interaction is not allowed\n")
     }
 
+    @Test(arguments: ["head -c 5000 /dev/zero", "head -c 5000 /dev/zero >&2"])
+    func testOutputPastTheCaptureLimitThrows(script: String) async throws {
+        let (directory, tool) = try stub("#!/bin/sh\ncat > /dev/null\n\(script)\nexit 0\n")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await #expect(throws: RuntimeFailure.internalError("security wrote more than 1000 bytes of output")) {
+            try await GuestCredentials.security(["find-generic-password", "-s", "svc"], securityPath: tool, captureLimit: 1000)
+        }
+    }
+
     @Test
     func testTheCommandReachesTheToolOnStandardInputAndItsOutputIsReturned() async throws {
         let (directory, tool) = try stub("#!/bin/sh\ncat\n")

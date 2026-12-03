@@ -153,9 +153,15 @@ cancellation. It drains captured pipes concurrently and ends a child with SIGTER
 after two seconds. A spawn failure throws `RuntimeFailure.internalError`. `GuestShell.run` catches
 it and keeps a status of `-1`, so its callers do not change.
 
+`HostProcess.run` keeps at most `captureLimit` bytes of each captured stream, 8 MiB by default.
+It reads the rest to the end so the child never blocks, and it marks a cut stream. `GuestShell`
+and `GuestCredentials` fail on a cut stream.
+
 `parbake-agent` gets `AgentCommand`, a helper inside its own module. It serves `GuestProcess` and
 `GUISession`. It runs a program for at most 30 seconds, then sends SIGTERM and, two seconds later,
 SIGKILL, and returns the status the child ended with.
+`AgentCommand.capture` keeps at most 1 MiB of standard output, reads the rest to the end, and
+reports a cut.
 
 Both runners spawn through swift-subprocess, a package dependency
 (`https://github.com/swiftlang/swift-subprocess`, from 1.0.2, with its traits off). Its `Subprocess`
@@ -188,7 +194,7 @@ returns to `GuestReachability.waitForSSH`, with the text to show for a failed at
 | Module | Type | Boundary |
 |--------|------|----------|
 | `RuntimeMacOS` | `RuntimeFailure` only | none |
-| `container-runtime-macos` | throws `ContainerizationError` | `RuntimeLifecycle.containerizationError(from:)` converts a `RuntimeFailure` and passes any other error through |
+| `container-runtime-macos` | throws `ContainerizationError` | `RuntimeLifecycle.containerizationError(from:)` converts a `RuntimeFailure` or a `CancellationError` and passes any other error through |
 | `parbake` | `ParbakeError`, which wraps `RuntimeFailure` | `ParbakeExit.code` maps to exit codes 64, 66, 69, 75, 3 and 1 |
 | `parbake-agent` | `AgentError` | `AgentError.rpcError` builds the `RPCError` in one mapping |
 

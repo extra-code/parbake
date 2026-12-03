@@ -326,6 +326,7 @@ Each failure below has a known cause and one remedy.
 | The keychain refused access | Access to the item is denied | Allow it in Keychain Access, or remove the item and retry |
 | No VM bundle, or a layout file is missing | The path is wrong or the bundle is incomplete | Create the bundle with `parbake create` |
 | The host already runs two macOS guests | The Virtualization.framework limit | Stop one guest. If none runs, a slot leaked: reboot the host |
+| `ssh wrote more than 8388608 bytes of output` | The command run in the guest printed more than 8 MiB | Redirect the command's output to a file in the guest |
 
 ## Remove everything {#remove-everything}
 

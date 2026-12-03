@@ -87,6 +87,8 @@ struct HostProcessTests {
     func testATimeoutStopsAChildThatIgnoresSIGTERM() async throws {
         let result = try await shell("trap '' TERM; exec sleep 30", timeout: .milliseconds(500))
         #expect(result.timedOut)
+        #expect(!result.outputTruncated)
+        #expect(!result.errorOutputTruncated)
         #expect([128 + SIGKILL, 128 + SIGTERM].contains(result.status))
     }
 
@@ -111,6 +113,8 @@ struct HostProcessTests {
         task.cancel()
         let result = try await task.value
         #expect(!result.timedOut)
+        #expect(!result.outputTruncated)
+        #expect(!result.errorOutputTruncated)
         #expect(result.status == 128 + SIGTERM)
     }
 
@@ -183,6 +187,108 @@ struct HostProcessTests {
             guard case RuntimeFailure.internalError(let message) = error else { return false }
             return message.hasPrefix("cannot run /nonexistent/tool: ")
         }
+    }
+
+    private func capture(
+        bytes: Int, limit: Int, onStandardError: Bool = false
+    ) async throws -> ProcessOutput {
+        let redirect = onStandardError ? " >&2" : ""
+        return try await HostProcess.run(
+            Self.sh, arguments: ["-c", "/usr/bin/head -c \(bytes) /dev/zero\(redirect)"], captureLimit: limit,
+            timeout: .seconds(30))
+    }
+
+    @Test
+    func testTheDefaultCaptureLimitIsEightMebibytes() {
+        #expect(HostProcess.defaultCaptureLimit == 8 << 20)
+    }
+
+    @Test
+    func testOutputOfExactlyTheLimitIsKeptWholeAndNotTruncated() async throws {
+        let result = try await capture(bytes: 1024, limit: 1024)
+        #expect(result.status == 0)
+        #expect(result.output.count == 1024)
+        #expect(!result.outputTruncated)
+        #expect(!result.errorOutputTruncated)
+    }
+
+    @Test
+    func testOutputOneByteOverTheLimitIsCutAndFlagged() async throws {
+        let result = try await capture(bytes: 1025, limit: 1024)
+        #expect(result.status == 0)
+        #expect(result.output.count == 1024)
+        #expect(result.outputTruncated)
+        #expect(!result.errorOutputTruncated)
+    }
+
+    @Test
+    func testTwentyMebibytesOnStandardOutputKeepTheLimitAndTheChildStillExitsCleanly() async throws {
+        let result = try await capture(bytes: 20 << 20, limit: 4096)
+        #expect(result.status == 0)
+        #expect(!result.timedOut)
+        #expect(result.output.count == 4096)
+        #expect(result.outputTruncated)
+        #expect(!result.errorOutputTruncated)
+    }
+
+    @Test
+    func testTwentyMebibytesOnStandardErrorKeepTheLimitAndTheChildStillExitsCleanly() async throws {
+        let result = try await capture(bytes: 20 << 20, limit: 4096, onStandardError: true)
+        #expect(result.status == 0)
+        #expect(!result.timedOut)
+        #expect(result.errorOutput.count == 4096)
+        #expect(result.errorOutputTruncated)
+        #expect(!result.outputTruncated)
+    }
+
+    @Test
+    func testBothStreamsAreCutInTheSameRun() async throws {
+        let result = try await HostProcess.run(
+            Self.sh, arguments: ["-c", "/usr/bin/head -c 3000 /dev/zero; /usr/bin/head -c 5000 /dev/zero >&2"],
+            captureLimit: 1000, timeout: .seconds(30))
+        #expect(result.status == 0)
+        #expect(result.output.count == 1000)
+        #expect(result.errorOutput.count == 1000)
+        #expect(result.outputTruncated)
+        #expect(result.errorOutputTruncated)
+    }
+
+    @Test
+    func testOmittingTheLimitUsesTheDefaultOne() async throws {
+        let result = try await HostProcess.run(
+            Self.sh, arguments: ["-c", "/usr/bin/head -c \(HostProcess.defaultCaptureLimit + 1) /dev/zero"],
+            timeout: .seconds(30))
+        #expect(result.status == 0)
+        #expect(result.output.count == HostProcess.defaultCaptureLimit)
+        #expect(result.outputTruncated)
+    }
+
+    @Test
+    func testALimitOfZeroKeepsNothingAndFlagsOutput() async throws {
+        let result = try await capture(bytes: 10, limit: 0)
+        #expect(result.output.isEmpty)
+        #expect(result.outputTruncated)
+        let quiet = try await HostProcess.run(Self.sh, arguments: ["-c", "exit 0"], captureLimit: 0)
+        #expect(!quiet.outputTruncated)
+        #expect(!quiet.errorOutputTruncated)
+    }
+
+    @Test
+    func testANegativeLimitBehavesLikeZero() async throws {
+        let result = try await capture(bytes: 10, limit: -5, onStandardError: true)
+        #expect(result.errorOutput.isEmpty)
+        #expect(result.errorOutputTruncated)
+        #expect(!result.outputTruncated)
+    }
+
+    @Test
+    func testASmallLimitStillReportsATimeout() async throws {
+        let result = try await HostProcess.run(
+            Self.sh, arguments: ["-c", "/usr/bin/head -c 5000 /dev/zero; exec /bin/sleep 30"], captureLimit: 100,
+            timeout: .seconds(2))
+        #expect(result.timedOut)
+        #expect(result.output.count == 100)
+        #expect(result.outputTruncated)
     }
 
     /// A named pipe a child writes to once it is set up; reading it blocks until then.
