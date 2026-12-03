@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -103,13 +107,15 @@ jobs:
             echo "error: expected exactly one package archive" >&2
             exit 1
           fi
-          echo "sha256=$(shasum -a 256 "$1" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          digest="$(shasum -a 256 "$1" | cut -d' ' -f1)"
+          echo "sha256=${digest}" >> "$GITHUB_OUTPUT"
           set -- .build/package/parbake-*-metadata.json
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
             echo "error: expected exactly one package metadata file" >&2
             exit 1
           fi
-          echo "metadata-sha256=$(shasum -a 256 "$1" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          digest="$(shasum -a 256 "$1" | cut -d' ' -f1)"
+          echo "metadata-sha256=${digest}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload-package
