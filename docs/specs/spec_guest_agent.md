@@ -68,11 +68,25 @@ exits when the guest shuts down. Every other process is an agent process.
   containerization (for the generated service protocol and message types) and grpc-swift-2.
 - Runs as a LaunchDaemon (root): label `container-runtime-macos.agent`, program
   `/usr/local/libexec/parbake-agent`, `KeepAlive` and `RunAtLoad` true.
-- Listens on `AF_VSOCK`, any CID, port 1024. Accepts a connection only when the peer CID is
+- Listens on `AF_VSOCK`, any CID, on the port of its command line, 1024 by default. Accepts a connection only when the peer CID is
   `VMADDR_CID_HOST` (2). Processes inside the guest cannot reach it. grpc-swift reports no peer for a
   vsock connection. The agent therefore accepts vsock connections itself and checks the CID. It relays each
   admitted connection to its gRPC server on a Unix socket. The socket is `/var/run/parbake-agent.sock` as root
   (mode 0700), or in the temporary directory otherwise.
+- **Command line:** `parbake-agent [port]`. The port is optional, made only of the digits 0 to 9, and
+  from 1 to 4294967294. It defaults to 1024. Any other argument prints `parbake-agent: <text>` and a
+  usage line on standard error.
+- **Exit codes:** 64 for a usage error. 69 when the vsock listener cannot be bound or the gRPC server
+  fails before it reports a listening address. 70 when the gRPC server ends with an error after it listened.
+- **Startup order:** the two re-exec modes, `--controlling-terminal` and `--exec-environment`, run first,
+  before the agent changes any signal disposition. The agent then ignores SIGPIPE and parses its
+  arguments. It binds the vsock listener, and only then unlinks and binds the Unix socket path. A
+  second agent on the same port therefore never removes the socket of the running one. As root, it
+  then removes every regular file left in `/var/run/parbake-agent/env`, so an agent that fails to bind removes none.
+  Links and directories stay, and an untrusted directory is left alone.
+- **Helper commands:** a program the agent runs for its own use, such as `launchctl print`, keeps at
+  most 1 MiB of its standard output. The agent reads the rest and drops it, so the program never blocks.
+  The status reported is the program's own.
 - Serves `SandboxContext.SimpleServiceProtocol`. RPCs outside C-002 to C-004 and C-007 throw
   `RPCError(code: .unimplemented)`.
 - Logs to standard error, which the LaunchDaemon writes to `/var/log/parbake-agent.log`.
@@ -97,7 +111,18 @@ and records the process. `StartProcess(id)` spawns it and returns its PID.
 - **Any other account:** spawned in that account's per-session bootstrap namespace
   (`launchctl asuser <uid>`) through `sudo -u <account>`, so the process has the account's uid, gid
   and groups. It reaches `securityd`, the login keychain and the window server like a process the
-  account starts itself.
+  account starts itself. The agent runs the vector
+  `/bin/launchctl asuser <uid> /usr/bin/sudo -u <name> -- <agent> --exec-environment <file> -- <program> <args…>`
+  with `PATH=/usr/bin:/bin:/usr/sbin:/sbin` as the only environment of `launchctl`.
+- **Environment file:** the environment travels in a file under `/var/run/parbake-agent/env`. The
+  directory belongs to root and has mode 1733. The file belongs to the account, has mode 0400 and holds
+  the entries, each ended by a NUL byte. No environment value appears on any argument vector.
+- **`--exec-environment <file> -- <program> <args…>`:** reads the file, removes it, and then executes
+  the program with exactly the entries of the file as its environment. When it cannot read or remove the
+  file, or the execution fails, it prints `parbake-agent: <what>: <error>` and exits 127. A missing file
+  argument, a missing `--` and a missing program exit 127 the same way.
+- **Leftover files:** the agent removes the environment file when the start fails, when the process
+  ends, and at startup.
 - **GUI session:** running as a non-root account needs a GUI session for that account. Without one,
   the agent fails with `FAILED_PRECONDITION` and the message "account <name> has no GUI session. Log it
   in (auto-login on a CI host) before running processes as it".
@@ -129,7 +154,8 @@ and records the process. `StartProcess(id)` spawns it and returns its PID.
 ### C-004 — Wait, signal, delete
 
 - `WaitProcess(id)` blocks until the process exits and returns its exit code (`128 + signal` for a
-  signalled process) and the exit time.
+  signalled process) and the exit time. A wait whose call is cancelled ends at once with the gRPC
+  status `cancelled`, and the process keeps running.
 - `KillProcess(id, signal)` sends the signal to the process group of the process.
 - `DeleteProcess(id)` forgets an exited process. Deleting a running one fails with
   `FAILED_PRECONDITION`.

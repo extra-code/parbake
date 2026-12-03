@@ -10,6 +10,8 @@ import Foundation
 /// The process's standard streams are pipes, or one pseudo-terminal for a process with a terminal,
 /// copied to and from vsock connections to the host; the host listens on the ports and the agent
 /// connects to them when the process starts.
+///
+/// `@unchecked Sendable`: `lock` guards every mutable property.
 final class GuestProcess: @unchecked Sendable {
     struct Exit: Sendable {
         let code: Int32
@@ -21,19 +23,21 @@ final class GuestProcess: @unchecked Sendable {
     private let ports: (stdin: UInt32?, stdout: UInt32?, stderr: UInt32?)
     /// Connects to a host port and returns the socket.
     private let connect: @Sendable (UInt32) throws -> Int32
+    private let dependencies: Launch.Dependencies
     private let lock = NSLock()
     private var pid: pid_t = 0
     private var stdinWriter: Int32 = -1
     private var stdinConnection: Int32 = -1
     private var terminalController: Int32 = -1
     private var exit: Exit?
-    private var waiters: [CheckedContinuation<Exit, Never>] = []
+    private var waiters: [UUID: CheckedContinuation<Exit?, Never>] = [:]
     /// The copies of the process's output; its exit is reported once they finished, never before.
     private let outputCopies = DispatchGroup()
 
     init(
         id: String, process: ContainerizationOCI.Process, stdin: UInt32?, stdout: UInt32?, stderr: UInt32?,
-        connect: @escaping @Sendable (UInt32) throws -> Int32 = VsockConnection.toHost
+        connect: @escaping @Sendable (UInt32) throws -> Int32 = VsockConnection.toHost,
+        dependencies: Launch.Dependencies = .live
     ) throws {
         guard !process.args.isEmpty else {
             throw AgentError.invalidArgument("the process has no arguments")
@@ -42,18 +46,31 @@ final class GuestProcess: @unchecked Sendable {
         self.process = process
         self.ports = (stdin, stdout, stderr)
         self.connect = connect
+        self.dependencies = dependencies
     }
 
     var currentExit: Exit? { lock.withLock { exit } }
+
+    /// The number of callers registered in `wait()` and not yet released.
+    var waiterCount: Int { lock.withLock { waiters.count } }
 
     /// Whether the process started and has not exited yet.
     var isRunning: Bool { lock.withLock { pid > 0 && exit == nil } }
 
     /// Connects the streams, spawns the process and returns its PID.
     func start() async throws -> pid_t {
-        let launch = try await Launch(process: process)
+        let launch = try await Launch(process: process, dependencies: dependencies)
+        // The environment file is removed on every way out of here that leaves no running process.
+        var started = false
+        defer {
+            if !started {
+                launch.removeEnvironmentFile()
+            }
+        }
         if process.terminal {
-            return try startWithTerminal(launch)
+            let pid = try startWithTerminal(launch)
+            started = true
+            return pid
         }
         var fileDescriptors: [Int32] = []
         defer { fileDescriptors.forEach { close($0) } }
@@ -96,7 +113,8 @@ final class GuestProcess: @unchecked Sendable {
         }
         copy(from: stdout.read, to: stdoutConnection ?? -1, closeSource: true, closeDestination: true, group: outputCopies)
         copy(from: stderr.read, to: stderrConnection ?? -1, closeSource: true, closeDestination: true, group: outputCopies)
-        watchExit(pid)
+        watchExit(pid, launch: launch)
+        started = true
         return pid
     }
 
@@ -147,7 +165,7 @@ final class GuestProcess: @unchecked Sendable {
             [weak self] in
             self?.lock.withLock { self?.terminalController = -1 }
         }
-        watchExit(pid)
+        watchExit(pid, launch: launch)
         return pid
     }
 
@@ -162,18 +180,39 @@ final class GuestProcess: @unchecked Sendable {
     }
 
     /// Waits until the process has exited and its output has reached the host.
-    func wait() async -> Exit {
-        await withCheckedContinuation { cc in
-            let exit = lock.withLock {
-                if self.exit == nil {
-                    waiters.append(cc)
+    /// Throws `CancellationError` when the calling task is cancelled first; the process keeps running.
+    func wait() async throws(CancellationError) -> Exit {
+        let id = UUID()
+        let exit: Exit? = await withTaskCancellationHandler {
+            await withCheckedContinuation { (cc: CheckedContinuation<Exit?, Never>) in
+                enum Outcome {
+                    case registered
+                    case cancelled
+                    case exited(Exit)
                 }
-                return self.exit
+                let outcome: Outcome = lock.withLock {
+                    if Task.isCancelled {
+                        return .cancelled
+                    }
+                    if let exit = self.exit {
+                        return .exited(exit)
+                    }
+                    waiters[id] = cc
+                    return .registered
+                }
+                switch outcome {
+                case .registered: break
+                case .cancelled: cc.resume(returning: nil)
+                case .exited(let exit): cc.resume(returning: exit)
+                }
             }
-            if let exit {
-                cc.resume(returning: exit)
-            }
+        } onCancel: {
+            lock.withLock { waiters.removeValue(forKey: id) }?.resume(returning: nil)
         }
+        guard let exit else {
+            throw CancellationError()
+        }
+        return exit
     }
 
     /// Sends `signal` to the process group of the process.
@@ -254,7 +293,7 @@ final class GuestProcess: @unchecked Sendable {
         thread.start()
     }
 
-    private func watchExit(_ pid: pid_t) {
+    private func watchExit(_ pid: pid_t, launch: Launch) {
         let thread = Thread { [weak self] in
             var status: Int32 = 0
             var result: pid_t
@@ -270,6 +309,7 @@ final class GuestProcess: @unchecked Sendable {
             } else {
                 code = 128 + (status & 0x7f)
             }
+            launch.removeEnvironmentFile()
             guard let self else {
                 return
             }
@@ -280,8 +320,8 @@ final class GuestProcess: @unchecked Sendable {
             let exit = Exit(code: code, date: Date())
             let waiters = self.lock.withLock {
                 self.exit = exit
-                defer { self.waiters = [] }
-                return self.waiters
+                defer { self.waiters = [:] }
+                return Array(self.waiters.values)
             }
             waiters.forEach { $0.resume(returning: exit) }
         }
@@ -295,8 +335,28 @@ struct Launch {
     let arguments: [String]
     let environment: [String]
     let workingDirectory: String
+    /// The file that carries the environment to the re-exec of a process started as another account; nil otherwise.
+    let environmentFile: String?
 
-    init(process: ContainerizationOCI.Process) async throws {
+    /// What `Launch` needs from the host, replaceable in tests.
+    struct Dependencies: Sendable {
+        var currentUID: @Sendable () -> uid_t
+        var requireGUISession: @Sendable (uid_t, String) async throws -> Void
+        var temporaryDirectory: @Sendable (Account) async -> String?
+        var writeEnvironmentFile: @Sendable ([String], Account) throws(AgentError) -> String
+        var agentPath: @Sendable () -> String?
+
+        static let live = Dependencies(
+            currentUID: { getuid() },
+            requireGUISession: { try await GUISession.require(uid: $0, name: $1) },
+            temporaryDirectory: { await TemporaryDirectories.shared.directory(for: $0) },
+            writeEnvironmentFile: { (environment, account) throws(AgentError) in
+                try EnvironmentFile.write(environment, owner: account.uid, group: account.gid)
+            },
+            agentPath: { Bundle.main.executablePath })
+    }
+
+    init(process: ContainerizationOCI.Process, dependencies: Dependencies = .live) async throws {
         let account = try Account(user: process.user)
         var environment = [
             "HOME": account.home,
@@ -305,7 +365,7 @@ struct Launch {
             "SHELL": account.shell,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin",
         ]
-        if let temporary = await TemporaryDirectories.shared.directory(for: account) {
+        if let temporary = await dependencies.temporaryDirectory(account) {
             // Tools on macOS expect the account's own temporary directory; launchd sets it only
             // for a session, not for the agent's children.
             environment["TMPDIR"] = temporary
@@ -322,22 +382,38 @@ struct Launch {
         let resolved = try Self.resolve(process.args[0], path: environment["PATH"] ?? "")
         self.workingDirectory = process.cwd.isEmpty || process.cwd == "/" && account.uid != 0 ? account.home : process.cwd
 
-        let current = getuid()
+        let current = dependencies.currentUID()
         if account.uid == current {
             self.executable = resolved
             self.arguments = [resolved] + process.args.dropFirst()
             self.environment = environmentList
+            self.environmentFile = nil
         } else if current == 0 {
-            try await GUISession.require(uid: account.uid, name: account.name)
+            try await dependencies.requireGUISession(account.uid, account.name)
+            guard let agent = dependencies.agentPath() else {
+                throw AgentError.failedPrecondition("the agent cannot find its own executable")
+            }
+            let file = try dependencies.writeEnvironmentFile(environmentList, account)
             // The account's session bootstrap gives the process the login keychain and the window server.
+            // The values travel in the environment file, never on an argument vector or in launchctl's environment.
             self.executable = "/bin/launchctl"
             self.arguments =
-                ["/bin/launchctl", "asuser", String(account.uid), "/usr/bin/sudo", "-u", account.name, "--", "/usr/bin/env", "-i"]
-                + environmentList + [resolved] + process.args.dropFirst()
-            self.environment = environmentList
+                [
+                    "/bin/launchctl", "asuser", String(account.uid), "/usr/bin/sudo", "-u", account.name, "--", agent,
+                    EnvironmentFile.flag, file, "--", resolved,
+                ] + process.args.dropFirst()
+            self.environment = ["PATH=/usr/bin:/bin:/usr/sbin:/sbin"]
+            self.environmentFile = file
         } else {
             throw AgentError.failedPrecondition(
                 "the agent runs as uid \(current) and cannot start a process as uid \(account.uid)")
+        }
+    }
+
+    /// Removes the environment file if it still exists; nothing else is ever removed.
+    func removeEnvironmentFile() {
+        if let environmentFile {
+            unlink(environmentFile)
         }
     }
 
@@ -407,8 +483,9 @@ struct Launch {
     }
 }
 
-/// The guest account a process runs as.
 /// The temporary directory of each account, `/var/folders/…/T/`, looked up once per account.
+///
+/// `@unchecked Sendable`: `lock` guards `directories`.
 final class TemporaryDirectories: @unchecked Sendable {
     static let shared = TemporaryDirectories()
 
@@ -447,22 +524,25 @@ final class TemporaryDirectories: @unchecked Sendable {
         return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    private static func directory(ofOther account: Account) async -> String? {
-        guard
-            let result = await AgentCommand.capture("/usr/bin/sudo", ["-u", account.name, "--", "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"])
+    /// Asks `getconf`, run as `account` through `capture`, for the account's directory; nil unless it
+    /// exits 0 with a complete absolute path.
+    static func directory(ofOther account: Account, capture: AgentCommand.Capture = AgentCommand.capture) async -> String? {
+        guard let result = await capture("/usr/bin/sudo", ["-u", account.name, "--", "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"])
         else {
             return nil
         }
         let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard result.status == 0, path.hasPrefix("/") else {
+        guard result.status == 0, !result.truncated, path.hasPrefix("/") else {
             return nil
         }
         return path
     }
 }
 
+/// The guest account a process runs as.
 struct Account {
     let uid: uid_t
+    let gid: gid_t
     let name: String
     let home: String
     let shell: String
@@ -473,6 +553,7 @@ struct Account {
             throw AgentError.notFound("no guest account \(user.username.isEmpty ? "with uid \(user.uid)" : user.username)")
         }
         uid = entry.pointee.pw_uid
+        gid = entry.pointee.pw_gid
         name = String(cString: entry.pointee.pw_name)
         home = String(cString: entry.pointee.pw_dir)
         shell = String(cString: entry.pointee.pw_shell)

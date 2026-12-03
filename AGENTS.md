@@ -47,7 +47,8 @@ commit"; commits use `--no-verify`.
   A single lint tool runs as `ocx exec -g lint <tool> -- <tool> …`; without `-g lint` it exits 65.
 - Coverage: `task coverage` prints line coverage per module. It reports only and sets no threshold.
 - Selective tests: `/usr/bin/swift test --filter <Suite or Suite/test>`; `task test` runs the
-  full suite.
+  full suite. The process tests of `ParbakeAgentTests` run the built `parbake-agent`: run
+  `/usr/bin/swift build --product parbake-agent` before a filtered `swift test`.
 - Gated tests need host features and skip without them: a usable login keychain (tag `.keychain`),
   `/usr/bin/hdiutil` (`.hdiutil`) and macOS 27 for ASIF (`.asif`).
 - Fresh gate: `task clean check`.
