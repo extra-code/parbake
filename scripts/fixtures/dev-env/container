@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Christian Semmelmann
+# SPDX-License-Identifier: Apache-2.0
+
+# Stand-in for the container CLI. Records its arguments in STUB_LOG. 'list' prints the file named
+# by STUB_CONTAINER_LIST when set; 'system stop' exits with STUB_CONTAINER_STOP_STATUS (default 0);
+# every other command exits 0.
+printf 'container %s\n' "$*" >>"${STUB_LOG:?}"
+case "$1 ${2:-}" in
+    "list "*)
+        if [[ -n "${STUB_CONTAINER_LIST:-}" ]]; then
+            while IFS= read -r line || [[ -n "${line}" ]]; do
+                printf '%s\n' "${line}"
+            done <"${STUB_CONTAINER_LIST}"
+        fi
+        ;;
+    "system stop") exit "${STUB_CONTAINER_STOP_STATUS:-0}" ;;
+esac
+exit 0

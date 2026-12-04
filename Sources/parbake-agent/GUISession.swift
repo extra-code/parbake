@@ -15,6 +15,11 @@ enum GUISession {
 
     /// Runs `/bin/launchctl print gui/<uid>` and returns whether it exits 0.
     static func launchctlPrint(uid: uid_t) async -> Bool {
-        await AgentCommand.capture("/bin/launchctl", ["print", "gui/\(uid)"])?.status == 0
+        await hasSession(uid: uid, capture: AgentCommand.capture)
+    }
+
+    /// Whether `launchctl print gui/<uid>`, run through `capture`, exits 0; truncated output does not matter.
+    static func hasSession(uid: uid_t, capture: AgentCommand.Capture) async -> Bool {
+        await capture("/bin/launchctl", ["print", "gui/\(uid)"])?.status == 0
     }
 }

@@ -647,7 +647,7 @@ ref_digest() {
         "${T_CURL}" -q -fsSI --max-time 30 -K - \
             -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json" \
             "${scheme}://${host}/v2/${repo}/manifests/${tag}")" || die "cannot read the digest of ${ref}" || return 1
-    digest="$(tr -d '\r' <<<"${out}" | awk 'tolower($1) == "docker-content-digest:" { print $2; exit }')"
+    digest="$(tr -d '\r' <<<"${out}" | awk 'tolower($1) == "docker-content-digest:" && !found { digest = $2; found = 1 } END { if (found) print digest }')"
     [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || die "no digest for ${ref}" || return 1
     printf '%s' "${digest}"
 }
@@ -1123,11 +1123,17 @@ capture() {
     CAP_ERR="$(<"${S}/.err")"
 }
 
+# cap_match GREP_OPTIONS... PATTERN: grep over the last capture's stdout, a newline and stderr; read
+# from a here-string, so a large capture cannot kill a writer with SIGPIPE.
+cap_match() {
+    grep "$@" <<<"${CAP_OUT}"$'\n'"${CAP_ERR}"
+}
+
 # cap_class: product, network or timeout for the last capture.
 cap_class() {
     if [[ "${CAP_RC}" -eq 124 ]]; then
         printf 'timeout'
-    elif printf '%s\n%s\n' "${CAP_OUT}" "${CAP_ERR}" | grep -Eiq "${NETWORK_RE}"; then
+    elif cap_match -Eiq "${NETWORK_RE}"; then
         printf 'network'
     else
         printf 'product'
@@ -1278,7 +1284,7 @@ e04_verify_negative() {
         cap_fail "the negative verify" || return 1
     fi
     [[ "${CAP_RC}" -eq 77 ]] || step_fail product "the negative verify exited ${CAP_RC}, expected 77" || return 1
-    printf '%s\n%s\n' "${CAP_OUT}" "${CAP_ERR}" | grep -Fiq 'certificate identity mismatch' ||
+    cap_match -Fiq 'certificate identity mismatch' ||
         step_fail product "exit 77 without the message \"certificate identity mismatch\"" || return 1
     STEP_DETAIL="exit 77, certificate identity mismatch"
 }
@@ -1375,7 +1381,7 @@ install_pkg() {
     capture_retry 600 ocx_call package install --link "${link}" "${ref}"
     [[ "${CAP_RC}" -eq 0 ]] || cap_fail "the install of ${ref}" || return 1
     [[ -e "${link}" ]] || step_fail product "the install left no link at ${link}" || return 1
-    if printf '%s\n%s\n' "${CAP_OUT}" "${CAP_ERR}" | grep -Eiq 'no trust policy covers|without signature verification'; then
+    if cap_match -Eiq 'no trust policy covers|without signature verification'; then
         unverified=1
     fi
     if [[ "${unverified}" == 1 && "${expect_unverified}" == 0 ]]; then
@@ -1498,7 +1504,7 @@ e12_create_bundle() {
     [[ "${CAP_RC}" -ne 69 ]] ||
         step_fail product "parbake create exited 69: the login keychain is locked; unlock it with: security unlock-keychain" || return 1
     [[ "${CAP_RC}" -eq 0 ]] || cap_fail "parbake create" || return 1
-    printf '%s\n%s\n' "${CAP_OUT}" "${CAP_ERR}" | grep -Fxq "==> Created ${S}/bundle/VM.bundle" ||
+    cap_match -Fxq "==> Created ${S}/bundle/VM.bundle" ||
         step_fail product "parbake create did not print \"==> Created ${S}/bundle/VM.bundle\"" || return 1
     "${T_SECURITY}" find-generic-password -s "${KEYCHAIN_SERVICE}" >/dev/null 2>&1 ||
         step_fail product "no keychain item for ${KEYCHAIN_SERVICE}" || return 1
@@ -1510,7 +1516,7 @@ e13_run_guest() {
     capture 120 "${S}/root/bin/container" run -d --name "${name}" --runtime container-runtime-macos \
         --label "runtime-macos.bundle=${S}/bundle/VM.bundle" --cpus 4 --memory 8G none
     [[ "${CAP_RC}" -eq 0 ]] || cap_fail "container run" || return 1
-    printf '%s\n%s\n' "${CAP_OUT}" "${CAP_ERR}" | grep -Fq "${name}" ||
+    cap_match -Fq "${name}" ||
         step_fail product "container run did not print ${name}" || return 1
     STEP_DETAIL="started ${name}"
 }
@@ -1539,12 +1545,18 @@ e14_wait_running() {
     done
 }
 
+# first_value LABEL: the text after the first line of stdin that starts with LABEL, without the blanks
+# after LABEL; the whole input is read.
+first_value() {
+    awk -v label="$1" 'index($0, label) == 1 && !found { value = substr($0, length(label) + 1); sub(/^[[:space:]]*/, "", value); found = 1 } END { if (found) print value }'
+}
+
 e15_exec_guest() {
     local name="e2e-${RUN_ID}" product version
     capture 120 "${S}/root/bin/container" exec "${name}" sw_vers
     [[ "${CAP_RC}" -eq 0 ]] || cap_fail "container exec sw_vers" || return 1
-    product="$(sed -n 's/^ProductName:[[:space:]]*//p' <<<"${CAP_OUT}" | head -n 1)"
-    version="$(sed -n 's/^ProductVersion:[[:space:]]*//p' <<<"${CAP_OUT}" | head -n 1)"
+    product="$(first_value ProductName: <<<"${CAP_OUT}")"
+    version="$(first_value ProductVersion: <<<"${CAP_OUT}")"
     [[ "${product}" == macOS ]] || step_fail product "the guest ProductName is \"${product}\"" || return 1
     [[ "${version}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || step_fail product "the guest ProductVersion is \"${version}\"" || return 1
     GUEST_MACOS="$(major_minor "${version}")"
@@ -1556,7 +1568,7 @@ e16_stop_remove() {
     for verb in stop rm; do
         capture 120 "${S}/root/bin/container" "${verb}" "${name}"
         [[ "${CAP_RC}" -eq 0 ]] || cap_fail "container ${verb}" || return 1
-        printf '%s\n%s\n' "${CAP_OUT}" "${CAP_ERR}" | grep -Fq "${name}" ||
+        cap_match -Fq "${name}" ||
             step_fail product "container ${verb} did not print ${name}" || return 1
     done
     capture 60 "${S}/root/bin/container" ls -a --quiet
@@ -1788,11 +1800,13 @@ doc_has_links() {
 
 # doc_has_exit_codes: the sentence with 79 says no signature, the one with 77 says mismatch.
 doc_has_exit_codes() {
-    local sentences
+    local sentences with79 with77
     sentences="$(grep -E '77' "${QUICKSTART}" | grep -E '79' | awk '{ n = split($0, a, /\. /); for (i = 1; i <= n; i++) print a[i] }')"
     [[ -n "${sentences}" ]] || return 1
-    grep -E '79' <<<"${sentences}" | grep -Eiq 'no signature|not found' || return 1
-    grep -E '77' <<<"${sentences}" | grep -Eiq 'does not match|mismatch'
+    with79="$(grep -E '79' <<<"${sentences}" || true)"
+    with77="$(grep -E '77' <<<"${sentences}" || true)"
+    grep -Eiq 'no signature|not found' <<<"${with79}" || return 1
+    grep -Eiq 'does not match|mismatch' <<<"${with77}"
 }
 
 # doc_has_registry_hint: the troubleshooting page names the first-run wait and the keychain service.
@@ -1938,6 +1952,7 @@ case "$1 $2" in
         fi
         if [[ "${identity}" == *v0.0.0-e2e ]]; then
             if [[ -e "${ST_STATE}/verify_msg_other" ]]; then echo "Error: ${last}: something else" >&2; else echo "Error: ${last}: certificate identity mismatch" >&2; fi
+            [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576 >&2
             exit 77
         fi
         [[ ! -e "${ST_STATE}/verify_bad_identity" ]] || identity="${identity}-other"
@@ -1973,6 +1988,7 @@ case "$1 $2" in
         if [[ "${last}" == 127.0.0.1:* || -e "${ST_STATE}/ocx_unverified" ]]; then
             echo "no trust policy covers '${last%%@*}'; installing '${last}' without signature verification" >&2
         fi
+        [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576 >&2
         printf 'Package  Version  Path\n%s  x  %s\n' "${last}" "${link}"
         exit 0
         ;;
@@ -2013,6 +2029,7 @@ case "$1 $2" in
                 [[ ! -e "${ST_STATE}/create_fail" ]] || { echo "error: create failed" >&2; exit 1; }
                 : >"${ST_STATE}/keychain.${svc}"
                 echo "==> Created ${bundle}"
+                [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576
                 exit 0
                 ;;
         esac
@@ -2037,6 +2054,7 @@ case "${url}" in
         fi
         [[ ! -e "${ST_STATE}/curl_nodigest" ]] || { printf 'HTTP/2 200\r\n\r\n'; exit 0; }
         printf 'HTTP/2 200\r\ncontent-type: x\r\nDocker-Content-Digest: sha256:%s\r\n\r\n' "$(printf '%s:%s' "${repo}" "${tag}" | shasum -a 256 | cut -c1-64)"
+        [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576
         ;;
     *) exit 22 ;;
 esac
@@ -2095,14 +2113,19 @@ case "$1 $2" in
         [[ "${*: -1}" == none ]] || { echo "error: unexpected image argument ${*: -1}" >&2; exit 1; }
         echo "$4" >>"${ST_STATE}/sbx_containers"
         echo "$4"
+        [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576
         ;;
-    "exec "*) printf 'ProductName:\t\tmacOS\nProductVersion:\t\t%s\nBuildVersion:\t\t99A1\n' "$(cat "${ST_STATE}/guest_version" 2>/dev/null || echo 27.0.1)" ;;
-    "stop "*) echo "$2" ;;
+    "exec "*)
+        printf 'ProductName:\t\tmacOS\nProductVersion:\t\t%s\nBuildVersion:\t\t99A1\n' "$(cat "${ST_STATE}/guest_version" 2>/dev/null || echo 27.0.1)"
+        [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576
+        ;;
+    "stop "*) echo "$2"; [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576 ;;
     "rm -f") grep -vFx -- "$3" "${ST_STATE}/sbx_containers" >"${ST_STATE}/sbx_containers.new" 2>/dev/null; mv -f "${ST_STATE}/sbx_containers.new" "${ST_STATE}/sbx_containers" ;;
     "rm "*)
         grep -vFx -- "$2" "${ST_STATE}/sbx_containers" >"${ST_STATE}/sbx_containers.new" 2>/dev/null
         mv -f "${ST_STATE}/sbx_containers.new" "${ST_STATE}/sbx_containers"
         echo "$2"
+        [[ ! -e "${ST_STATE}/big_out" ]] || yes filler | head -c 1048576
         ;;
     *) exit 99 ;;
 esac
@@ -2636,6 +2659,19 @@ self_test_steps() {
     st_check "nothing of the run is left behind" st_leftovers
 
     st_reset
+    : >"${ST_STATE}/big_out"
+    st_expect_run "a published run whose captures are 1 MiB passes" "" 0
+    st_check "every published-mode step still passes and E05 is skipped with large captures" st_steps_ok "${ST_FILE}"
+    st_check "the large-capture run leaves nothing behind" st_leftovers
+
+    st_reset
+    : >"${ST_STATE}/big_out"
+    : >"${ST_STATE}/ocx_unverified"
+    st_expect_run "an unverified install message ahead of 1 MiB of output still fails E06" "" 1
+    st_check "the large-capture E06 is a product failure" \
+        test "$(st_json "${ST_FILE}" steps.5.result)" = fail -a "$(st_json "${ST_FILE}" steps.5.detail | cut -c1-8)" = product:
+
+    st_reset
     : >"${ST_STATE}/install_leak"
     st_expect_run "an install failure with quotes, tabs and a bearer header stays valid JSON" "" 1
     st_check "the detail keeps the quotes and drops the token lines" \
@@ -2787,6 +2823,11 @@ st_hooks_probe() {
     )
 }
 
+# st_filler: 1 MiB of lines that match no pattern the script looks for.
+st_filler() {
+    yes filler | head -c 1048576
+}
+
 # st_class TEXT: the class cap_class gives a failed capture whose stderr is TEXT.
 st_class() {
     CAP_RC=1
@@ -2812,6 +2853,9 @@ self_test_hardening() {
     st_check "a TLS handshake failure is a network failure" test "$(st_class 'tls handshake timeout')" = network
     st_check "the GHCR referrers 401 is a network failure" test "$(st_class 'Not authorized: url https://ghcr.io/v2/extra-code/parbake/referrers/sha256:ab')" = network
     st_check "another not authorized is a product failure" test "$(st_class 'Not authorized: url https://ghcr.io/v2/extra-code/parbake/manifests/x')" = product
+    st_check "a network failure on the first line of a 1 MiB capture is still a network failure" test "$(st_class "connection reset by peer"$'\n'"$(st_filler)")" = network
+    st_check "a 1 MiB capture without a network failure is a product failure" test "$(st_class "$(st_filler)")" = product
+    st_check "first_value returns the first match of a 1 MiB input" test "$(first_value Key: <<<"Key:	one"$'\n'"$(st_filler)"$'\n'"Key: two")" = one
     st_reset
     st_check "launchctl without a service counts as quiet" st_apiserver_quiet
     printf '%s\n' "${STOCK_PROGRAM}" >"${ST_STATE}/apiserver_program"

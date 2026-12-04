@@ -7,6 +7,7 @@ import GRPCCore
 /// An agent failure with the gRPC status the host receives.
 enum AgentError: Error {
     case invalidArgument(String)
+    case usage(String)
     case notFound(String)
     case alreadyExists(String)
     case failedPrecondition(String)
@@ -16,6 +17,8 @@ enum AgentError: Error {
     var rpcError: RPCError {
         switch self {
         case .invalidArgument(let message):
+            RPCError(code: .invalidArgument, message: message)
+        case .usage(let message):
             RPCError(code: .invalidArgument, message: message)
         case .notFound(let message):
             RPCError(code: .notFound, message: message)

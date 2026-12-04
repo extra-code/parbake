@@ -168,6 +168,13 @@ struct RuntimeLifecycleTests {
     }
 
     @Test
+    func testCancellationMapsToInterrupted() throws {
+        let mapped = try #require(RuntimeLifecycle.containerizationError(from: CancellationError()) as? ContainerizationError)
+        #expect(mapped.code == .interrupted)
+        #expect(mapped.message == "the operation was cancelled")
+    }
+
+    @Test
     func testOtherErrorsPassThrough() throws {
         let original = ContainerizationError(.timeout, message: "unchanged")
         let mapped = try #require(RuntimeLifecycle.containerizationError(from: original) as? ContainerizationError)

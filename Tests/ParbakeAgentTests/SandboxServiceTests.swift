@@ -56,6 +56,20 @@ struct SandboxServiceTests {
         _ = try? await wait(service, id: id)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func testACancelledWaitAnswersCancelled() async throws {
+        let service = SandboxService()
+        try await withSleeper(service, id: "a") {
+            let process = try await service.processes.process("a")
+            let waiting = Task { await rpcCode { _ = try await wait(service, id: "a") } }
+            while process.waiterCount == 0 {
+                await Task.yield()
+            }
+            waiting.cancel()
+            #expect(await waiting.value == .cancelled)
+        }
+    }
+
     @Test
     func testCreateAddsTheProcess() async throws {
         let service = SandboxService()

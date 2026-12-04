@@ -93,7 +93,7 @@ private final class LiveNetwork: @unchecked Sendable {
                 throw ContainerizationError(.invalidState, message: "cannot deserialize the vmnet network reference, status \(status)")
             }
             let macAddress = attachment.macAddress?.description ?? VZMACAddress.randomLocallyAdministered().string
-            let server = try startDHCPServer(on: reference, attachment: attachment, macAddress: macAddress, configuration: configuration, log: log)
+            let server = try await startDHCPServer(on: reference, attachment: attachment, macAddress: macAddress, configuration: configuration, log: log)
             let network = LiveNetwork(
                 guestNetwork: GuestNetwork(reference: reference, macAddress: macAddress), session: session, dhcpServer: server)
             return AllocatedNetwork(attachment: attachment, handle: network)
@@ -107,7 +107,7 @@ private final class LiveNetwork: @unchecked Sendable {
     /// gateway and DNS servers.
     private static func startDHCPServer(
         on network: vmnet_network_ref, attachment: Attachment, macAddress: String, configuration: ContainerConfiguration, log: Logger
-    ) throws -> GuestDHCPServer {
+    ) async throws -> GuestDHCPServer {
         let nameservers = configuration.dns.flatMap { $0.nameservers.isEmpty ? nil : $0.nameservers } ?? [attachment.ipv4Gateway.description]
         guard let clientMAC = DHCPMessage.mac(macAddress),
             let address = DHCPMessage.ipv4(attachment.ipv4Address.address.description),
@@ -125,7 +125,7 @@ private final class LiveNetwork: @unchecked Sendable {
         let server = GuestDHCPServer(lease: lease) { request, reply in
             log.info("answered the guest's DHCP request", metadata: ["request": "\(request)", "reply": "\(reply)"])
         }
-        try server.start(on: network)
+        try await server.start(on: network)
         return server
     }
 }

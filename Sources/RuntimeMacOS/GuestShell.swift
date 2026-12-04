@@ -33,14 +33,18 @@ public struct GuestShell: Sendable {
     /// The ssh client; tests pass a stub.
     let sshPath: String
 
+    /// The most bytes of either ssh stream a run keeps; a run whose ssh writes more fails.
+    let captureLimit: Int
+
     public init(username: String, credential: Credential) {
         self.init(username: username, credential: credential, sshPath: "/usr/bin/ssh")
     }
 
-    init(username: String, credential: Credential, sshPath: String) {
+    init(username: String, credential: Credential, sshPath: String, captureLimit: Int = HostProcess.defaultCaptureLimit) {
         self.username = username
         self.credential = credential
         self.sshPath = sshPath
+        self.captureLimit = captureLimit
     }
 
     /// Runs `command` on `address` and returns ssh's exit status, the command's standard output
@@ -106,7 +110,10 @@ public struct GuestShell: Sendable {
         do {
             let output = try await HostProcess.run(
                 URL(fileURLWithPath: sshPath), arguments: invocation.arguments, environment: environment, input: input,
-                timeout: timeout)
+                captureLimit: captureLimit, timeout: timeout)
+            guard !output.outputTruncated, !output.errorOutputTruncated else {
+                return Result(status: -1, output: "", errorOutput: "ssh wrote more than \(captureLimit) bytes of output")
+            }
             return Self.result(output)
         } catch {
             return Self.failed

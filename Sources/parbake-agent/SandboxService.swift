@@ -117,12 +117,16 @@ struct SandboxService: SandboxContext.SimpleServiceProtocol {
     }
 
     func waitProcess(request: WaitProcessRequest, context: ServerContext) async throws -> WaitProcessResponse {
-        try await mapErrors {
-            let exit = try await processes.process(request.id).wait()
-            var response = WaitProcessResponse()
-            response.exitCode = exit.code
-            response.exitedAt = Google_Protobuf_Timestamp(date: exit.date)
-            return response
+        do {
+            return try await mapErrors {
+                let exit = try await processes.process(request.id).wait()
+                var response = WaitProcessResponse()
+                response.exitCode = exit.code
+                response.exitedAt = Google_Protobuf_Timestamp(date: exit.date)
+                return response
+            }
+        } catch is CancellationError {
+            throw RPCError(code: .cancelled, message: "the wait was cancelled")
         }
     }
 

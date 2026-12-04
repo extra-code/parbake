@@ -285,7 +285,7 @@ installed agent's `1`, and an old runtime splits `1 0.1.0` on the space and read
   `ParbakeVersionTests` covers it. `Taskfile.yml` signing is unchanged, since the target is a library.
 - [ ] `Sources/ParbakeVersion/ParbakeVersion.swift`: `Parbake` and `AgentVersionLine`, with the
   development sentinel and release-stamping marker, per the contracts above.
-- [ ] `Sources/parbake-agent/main.swift`: sets the variable from `AgentVersionLine.current`; local
+- [ ] `Sources/parbake-agent/ParbakeAgent.swift`: sets the variable from `AgentVersionLine.current`; local
   constants removed.
 - [ ] `Sources/RuntimeMacOS/GuestAgent.swift`: uses `AgentVersionLine`, also in
   `VersionMismatch.description`; `protocolVersion`, `versionVariable` and `protocolNumber(of:)`

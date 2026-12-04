@@ -98,3 +98,8 @@ perspectives:
   then the merge and `v0.2.0` (human) and H4 step 2.
 - 2026-11-13 plan_release_audit_stage1, plan_release_audit_stage2, plan_fork_ocx_delivery (PR #1), plan_fork_imageless_runtime (PR #10)
   → done; active-plan pointer cleared, no plan in flight. Open follow-ups stay in their Status blocks.
+- 2026-11-26 /hex-plan high → active plan: `.agents/plans/plan_audit_behaviour_fixes.md`
+  (behaviour fixes from the rule audit; W0 + PA, PR, PC, PS, PD, PW in one wave + the attended runs H1 and H2;
+  State plan-approved; three open questions with recommendations). Branch `hex/audit-behaviour-fixes` from `main`, created by the human.
+- 2026-11-27 /hex-execute plan_audit_behaviour_fixes → review: W0, PA, PR with PC, PS, PD, PW merged, two fix passes,
+  `task clean check` green at `580a200` under `LC_ALL=C`; H1 and H2 (attended) open before /hex-finalize.

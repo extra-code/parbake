@@ -15,6 +15,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   announce:
     name: announce tags to the OCX index

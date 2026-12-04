@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 APPKIT_ALLOWED="Sources/parbake/Setup.swift"
 ENTRY_POINTS=(
-    "Sources/parbake-agent/main.swift"
+    "Sources/parbake-agent/ParbakeAgent.swift"
     "Sources/parbake/ParbakeTool.swift"
     "Sources/container-runtime-macos/RuntimeMacOSHelper+Start.swift"
 )

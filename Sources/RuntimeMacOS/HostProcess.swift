@@ -6,9 +6,9 @@ import Subprocess
 import Synchronization
 
 #if canImport(System)
-    import System
+import System
 #else
-    import SystemPackage
+import SystemPackage
 #endif
 
 /// What a finished host process produced.
@@ -19,12 +19,21 @@ public struct ProcessOutput: Sendable, Equatable {
     public var errorOutput: Data
     /// Whether the process was stopped because `timeout` elapsed.
     public var timedOut: Bool
+    /// Whether `output` was cut at the capture limit: the child wrote more than the limit and the rest was dropped.
+    public var outputTruncated: Bool
+    /// Whether `errorOutput` was cut at the capture limit.
+    public var errorOutputTruncated: Bool
 
-    public init(status: Int32, output: Data = Data(), errorOutput: Data = Data(), timedOut: Bool = false) {
+    public init(
+        status: Int32, output: Data = Data(), errorOutput: Data = Data(), timedOut: Bool = false,
+        outputTruncated: Bool = false, errorOutputTruncated: Bool = false
+    ) {
         self.status = status
         self.output = output
         self.errorOutput = errorOutput
         self.timedOut = timedOut
+        self.outputTruncated = outputTruncated
+        self.errorOutputTruncated = errorOutputTruncated
     }
 }
 
@@ -34,7 +43,7 @@ public struct ProcessOutput: Sendable, Equatable {
 public enum HostProcess {
     /// Where a standard output stream of the child goes.
     public enum Stream: Sendable {
-        /// Collected into the result, without a size limit.
+        /// Collected into the result, up to `captureLimit` bytes; the rest is read and dropped.
         case capture
         /// Shared with this process.
         case inherit
@@ -42,26 +51,33 @@ public enum HostProcess {
         case discard
     }
 
+    /// The default for `run`'s `captureLimit`: 8 MiB.
+    public static let defaultCaptureLimit = 8 << 20
+
     /// SIGTERM, then SIGKILL two seconds later; used on a timeout and on task cancellation.
     private static let teardown: [TeardownStep] = [.gracefulShutDown(allowedDurationToNextStep: .seconds(2))]
 
     /// Runs `executable` without blocking a cooperative thread.
     ///
-    /// `environment` of `nil` inherits this process's environment; a dictionary replaces it exactly.
-    /// After `timeout`, measured on `ContinuousClock` like the two-second grace, the child gets SIGTERM,
-    /// then SIGKILL two seconds later, and the result has `timedOut == true`.
-    /// Cancelling the task stops the child the same way and returns its output with `timedOut == false`.
+    /// A captured stream keeps its first `captureLimit` bytes (none when the limit is zero or less); the rest is
+    /// read and dropped so the child never blocks, and the stream's `...Truncated` flag is set. Exactly
+    /// `captureLimit` bytes is not truncated. A failed read also sets the flag. The limit changes neither the exit
+    /// status nor `timedOut`. `environment` of `nil` inherits this process's environment; a dictionary replaces it.
+    /// After `timeout`, measured on `ContinuousClock`, the child gets SIGTERM, then SIGKILL two seconds later, and
+    /// the result has `timedOut == true`. Cancelling the task stops the child the same way and returns its output
+    /// with `timedOut == false`.
     /// - Throws: `RuntimeFailure.internalError` when the child cannot be started.
     public static func run(
         _ executable: URL, arguments: [String], environment: [String: String]? = nil, input: Data? = nil,
-        stdout: Stream = .capture, stderr: Stream = .capture, timeout: Duration? = nil
+        stdout: Stream = .capture, stderr: Stream = .capture, captureLimit: Int = HostProcess.defaultCaptureLimit,
+        timeout: Duration? = nil
     ) async throws(RuntimeFailure) -> ProcessOutput {
         try await withTaskGroup(of: Event.self) { group in
             group.addTask {
                 .finished(
                     await launch(
                         executable, arguments: arguments, environment: environment, input: input, stdout: stdout,
-                        stderr: stderr))
+                        stderr: stderr, captureLimit: captureLimit))
             }
             if let timeout {
                 group.addTask {
@@ -104,13 +120,19 @@ public enum HostProcess {
 
     /// What the body of a run collected from the captured streams.
     private struct Collected: Sendable {
-        var output = Data()
-        var errorOutput = Data()
+        var output = Captured()
+        var errorOutput = Captured()
+    }
+
+    /// One captured stream: the bytes kept and whether more arrived than the limit allows.
+    private struct Captured: Sendable {
+        var data = Data()
+        var truncated = false
     }
 
     private static func launch(
         _ executable: URL, arguments: [String], environment: [String: String]?, input: Data?,
-        stdout: Stream, stderr: Stream
+        stdout: Stream, stderr: Stream, captureLimit: Int
     ) async -> Result<ProcessOutput, RuntimeFailure> {
         func failure(_ error: any Error) -> Result<ProcessOutput, RuntimeFailure> {
             .failure(.internalError("cannot run \(executable.path): \(error)"))
@@ -132,8 +154,12 @@ public enum HostProcess {
             return failure(error)
         }
         do {
-            let (status, collected) = try await spawn(configuration, input: standardInput, stdout: stdout, stderr: stderr)
-            return .success(ProcessOutput(status: status, output: collected.output, errorOutput: collected.errorOutput))
+            let (status, collected) = try await spawn(
+                configuration, input: standardInput, stdout: stdout, stderr: stderr, captureLimit: captureLimit)
+            return .success(
+                ProcessOutput(
+                    status: status, output: collected.output.data, errorOutput: collected.errorOutput.data,
+                    outputTruncated: collected.output.truncated, errorOutputTruncated: collected.errorOutput.truncated))
         } catch {
             standardInput.abandon()
             return failure(error)
@@ -142,7 +168,7 @@ public enum HostProcess {
 
     /// Picks the Subprocess output type of each stream: a sequence the body drains, or a descriptor.
     private static func spawn(
-        _ configuration: Configuration, input: StandardInput, stdout: Stream, stderr: Stream
+        _ configuration: Configuration, input: StandardInput, stdout: Stream, stderr: Stream, captureLimit: Int
     ) async throws -> (Int32, Collected) {
         switch (stdout, stderr) {
         case (.capture, .capture):
@@ -150,8 +176,8 @@ public enum HostProcess {
                 configuration, input: input.descriptor, output: .sequence, error: .sequence
             ) { execution in
                 input.start()
-                async let output = drain(execution.standardOutput)
-                async let errorOutput = drain(execution.standardError)
+                async let output = drain(execution.standardOutput, limit: captureLimit)
+                async let errorOutput = drain(execution.standardError, limit: captureLimit)
                 return await Collected(output: output, errorOutput: errorOutput)
             }
             return (status(result.terminationStatus), result.closureResult)
@@ -161,7 +187,7 @@ public enum HostProcess {
                 error: try descriptor(stderr, standardError: true)
             ) { execution in
                 input.start()
-                return await Collected(output: drain(execution.standardOutput))
+                return await Collected(output: drain(execution.standardOutput, limit: captureLimit))
             }
             return (status(result.terminationStatus), result.closureResult)
         case (let stdout, .capture):
@@ -170,7 +196,7 @@ public enum HostProcess {
                 error: .sequence
             ) { execution in
                 input.start()
-                return await Collected(errorOutput: drain(execution.standardError))
+                return await Collected(errorOutput: drain(execution.standardError, limit: captureLimit))
             }
             return (status(result.terminationStatus), result.closureResult)
         case (let stdout, let stderr):
@@ -185,17 +211,26 @@ public enum HostProcess {
         }
     }
 
-    /// Reads `sequence` to its end; a failed or cancelled read ends the capture with what arrived.
-    private static func drain(_ sequence: SubprocessOutputSequence) async -> Data {
-        var data = Data()
+    /// Reads `sequence` to its end and keeps its first `limit` bytes.
+    ///
+    /// A read that fails ends the capture with what arrived and sets `truncated`. A read that ends because the task
+    /// was cancelled or timed out does not: that run returns the output collected so far.
+    private static func drain(_ sequence: SubprocessOutputSequence, limit: Int) async -> Captured {
+        var captured = Captured()
+        let limit = max(limit, 0)
         do {
             for try await buffer in sequence {
-                buffer.withUnsafeBytes { data.append(contentsOf: $0) }
+                buffer.withUnsafeBytes { bytes in
+                    let room = limit - captured.data.count
+                    if bytes.count > room { captured.truncated = true }
+                    if room > 0 { captured.data.append(contentsOf: bytes.prefix(room)) }
+                }
             }
         } catch {
-            return data
+            if !Task.isCancelled { captured.truncated = true }
+            return captured
         }
-        return data
+        return captured
     }
 
     /// The descriptor an inherited or discarded stream writes to.

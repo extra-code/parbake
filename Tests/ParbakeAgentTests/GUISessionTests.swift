@@ -27,6 +27,25 @@ struct GUISessionTests {
         try await GUISession.require(uid: 501, name: "ci", probe: { _ in true })
     }
 
+    @Test(arguments: [(Int32(0), true), (1, false), (143, false)])
+    func testTheSessionExistsOnlyForExitZeroWhateverTheOutput(status: Int32, expected: Bool) async {
+        let truncated = await GUISession.hasSession(uid: 501, capture: { _, _ in (status, "partial", true) })
+        let complete = await GUISession.hasSession(uid: 501, capture: { _, _ in (status, "all", false) })
+        #expect(truncated == expected)
+        #expect(complete == expected)
+    }
+
+    @Test
+    func testAProbeThatCouldNotRunMeansNoSession() async {
+        #expect(await GUISession.hasSession(uid: 501, capture: { _, _ in nil }) == false)
+    }
+
+    @Test
+    func testRequireSucceedsWhenTheProbeResultIsTruncated() async throws {
+        try await GUISession.require(
+            uid: 501, name: "ci", probe: { uid in await GUISession.hasSession(uid: uid, capture: { _, _ in (0, "partial", true) }) })
+    }
+
     @Test
     func testUIDZeroIsNotProbed() async throws {
         nonisolated(unsafe) var probed = false

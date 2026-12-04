@@ -24,6 +24,9 @@ extension ParbakeTool {
             shouldDisplay: false
         )
 
+        /// Most bytes kept from each guest stream.
+        private static let maxStreamBytes = 8_388_608
+
         @Option(name: .long, help: "Path of a provisioned VM bundle with a guest key")
         var bundle: String
 
@@ -173,12 +176,37 @@ extension ParbakeTool {
             }
             let stdoutHandle = try await stdout.value
             let stderrHandle = try await stderr.value
-            async let out = Task.detached { stdoutHandle?.readDataToEndOfFile() ?? Data() }.value
-            async let err = Task.detached { stderrHandle?.readDataToEndOfFile() ?? Data() }.value
+            async let out = Task.detached { Self.readBounded(stdoutHandle, stream: "stdout") }.value
+            async let err = Task.detached { Self.readBounded(stderrHandle, stream: "stderr") }.value
             let (outData, errData) = await (out, err)
             let exit = try await agent.waitProcess(id: id, containerID: nil)
             try await agent.deleteProcess(id: id, containerID: nil)
             return (String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self), exit.exitCode)
+        }
+
+        /// Reads up to `maxStreamBytes` from `handle`, then keeps reading and dropping until end of file so the
+        /// writer never blocks, and reports a cut stream or a failed read on standard error; a failed read stops the stream.
+        private static func readBounded(_ handle: FileHandle?, stream: String) -> Data {
+            guard let handle else { return Data() }
+            var collected = Data()
+            var cut = false
+            while true {
+                let chunk: Data?
+                do {
+                    chunk = try handle.read(upToCount: 65536)
+                } catch {
+                    FileHandle.standardError.write(Data("agent-probe: \(stream) read failed: \(error)\n".utf8))
+                    break
+                }
+                guard let chunk, !chunk.isEmpty else { break }
+                let room = maxStreamBytes - collected.count
+                if chunk.count > room { cut = true }
+                if room > 0 { collected.append(chunk.prefix(room)) }
+            }
+            if cut {
+                FileHandle.standardError.write(Data("agent-probe: \(stream) was cut at \(maxStreamBytes) bytes\n".utf8))
+            }
+            return collected
         }
 
         private func dialAgent(_ virtualMachine: MacOSVirtualMachine) async throws -> Vminitd {
