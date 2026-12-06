@@ -2,6 +2,22 @@
 
 # Changelog
 
+## v0.2.2
+
+It pairs with `ocx.sh/extra-code/container:1.7.1_01`.
+
+### Changed
+
+- The guest agent passes a job's environment to a job under another account through a file that only root can read. Before, the values stood in the guest's process list. A bundle gets the new agent through `parbake agent install` or a rebuild.
+- `parbake-agent` exits 64 on a wrong port and 69 when it cannot start, each with a message. Before, it crashed.
+- A command in the guest that writes more than 8 MiB of output fails with `ssh wrote more than 8388608 bytes of output`.
+
+### Fixed
+
+- A network start that never answers fails the bootstrap after 10 seconds. Before, the bootstrap waited without end.
+- A cancelled `container exec` leaves no waiter in the guest agent.
+- A cancelled operation reaches the client as `interrupted` with `the operation was cancelled`.
+
 ## v0.2.1
 
 ### Changed

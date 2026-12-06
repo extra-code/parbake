@@ -52,6 +52,41 @@ struct GuestShellTests {
         GuestShell(username: "u", credential: credential, sshPath: stub.path)
     }
 
+    @Test(arguments: ["head -c 5000 /dev/zero", "head -c 5000 /dev/zero >&2"])
+    func testOutputPastTheCaptureLimitFailsTheRun(script: String) async throws {
+        let stub = try Self.makeStub("#!/bin/sh\n\(script)\n")
+        defer { try? FileManager.default.removeItem(at: stub) }
+        let limited = GuestShell(username: "u", credential: .password("pw"), sshPath: stub.path, captureLimit: 1000)
+        for result in [
+            await limited.run("c", on: "192.168.64.3"),
+            await limited.runCancellable("c", on: "192.168.64.3"),
+        ] {
+            #expect(result.status == -1)
+            #expect(result.output == "")
+            #expect(result.errorOutput == "ssh wrote more than 1000 bytes of output")
+            #expect(!result.timedOut)
+        }
+    }
+
+    @Test
+    func testTheDefaultCaptureLimitNamesEightMebibytesInTheFailure() async throws {
+        let stub = try Self.makeStub("#!/bin/sh\nhead -c \(HostProcess.defaultCaptureLimit + 1) /dev/zero\n")
+        defer { try? FileManager.default.removeItem(at: stub) }
+        let result = await shell(stub).run("c", on: "192.168.64.3")
+        #expect(result.status == -1)
+        #expect(result.errorOutput == "ssh wrote more than 8388608 bytes of output")
+    }
+
+    @Test
+    func testOutputOfExactlyTheCaptureLimitIsReturned() async throws {
+        let stub = try Self.makeStub("#!/bin/sh\nhead -c 1000 /dev/zero | tr '\\0' x\n")
+        defer { try? FileManager.default.removeItem(at: stub) }
+        let limited = GuestShell(username: "u", credential: .password("pw"), sshPath: stub.path, captureLimit: 1000)
+        let result = await limited.run("c", on: "192.168.64.3")
+        #expect(result.status == 0)
+        #expect(result.output.count == 1000)
+    }
+
     @Test
     func testATimeoutKillsTheChild() async throws {
         let stub = try Self.makeStub("#!/bin/sh\nexec sleep 30\n")

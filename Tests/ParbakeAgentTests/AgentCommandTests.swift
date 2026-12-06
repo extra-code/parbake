@@ -36,6 +36,32 @@ struct AgentCommandTests {
     }
 
     @Test
+    func testCaptureOfExactlyTheLimitIsNotTruncated() async throws {
+        let result = try #require(await AgentCommand.capture("/usr/bin/head", ["-c", "\(AgentCommand.outputLimit)", "/dev/zero"]))
+        #expect(result.status == 0)
+        #expect(!result.truncated)
+        #expect(result.output.utf8.count == AgentCommand.outputLimit)
+    }
+
+    @Test
+    func testCaptureOfOneByteOverTheLimitIsTruncated() async throws {
+        let result = try #require(await AgentCommand.capture("/usr/bin/head", ["-c", "\(AgentCommand.outputLimit + 1)", "/dev/zero"]))
+        #expect(result.status == 0)
+        #expect(result.truncated)
+        #expect(result.output.utf8.count == AgentCommand.outputLimit)
+    }
+
+    @Test
+    func testCaptureOfMuchMoreThanTheLimitKeepsTheStatusAndReturnsPromptly() async throws {
+        let begin = ContinuousClock.now
+        let result = try #require(await AgentCommand.capture("/usr/bin/head", ["-c", "\(8 << 20)", "/dev/zero"]))
+        #expect(result.status == 0)
+        #expect(result.truncated)
+        #expect(result.output.utf8.count == AgentCommand.outputLimit)
+        #expect(ContinuousClock.now - begin < .seconds(10))
+    }
+
+    @Test
     func testCaptureOfAMissingExecutableIsNil() async {
         #expect(await AgentCommand.capture("/nonexistent/parbake-agent-test", []) == nil)
     }

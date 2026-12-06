@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Christian Semmelmann
+# SPDX-License-Identifier: Apache-2.0
+
+# Stand-in for launchctl. Records its arguments in STUB_LOG, prints the file named by
+# STUB_LAUNCHCTL_OUTPUT when set, and exits with STUB_LAUNCHCTL_STATUS (default 0).
+printf 'launchctl %s\n' "$*" >>"${STUB_LOG:?}"
+if [[ -n "${STUB_LAUNCHCTL_OUTPUT:-}" ]]; then
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        printf '%s\n' "${line}"
+    done <"${STUB_LAUNCHCTL_OUTPUT}"
+fi
+exit "${STUB_LAUNCHCTL_STATUS:-0}"

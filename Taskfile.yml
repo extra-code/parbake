@@ -125,6 +125,7 @@ tasks:
       - task: lint:boundaries
       - task: lint:release
       - task: lint:e2e
+      - task: lint:dev-env
       - task: lint:coverage
 
   lint:reuse:
@@ -153,6 +154,10 @@ tasks:
   lint:e2e:
     cmds:
       - scripts/package-e2e.sh --self-test
+
+  lint:dev-env:
+    cmds:
+      - scripts/dev-env.sh --self-test
 
   lint:coverage:
     cmds:

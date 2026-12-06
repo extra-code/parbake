@@ -75,12 +75,14 @@ public enum RuntimeLifecycle {
     }
 
     /// The error the runtime reports to the client for `error`: a runtime failure becomes a
-    /// `ContainerizationError` with its own code and its description; any other error passes through
-    /// unchanged.
+    /// `ContainerizationError` with its own code and its description, a cancellation becomes an
+    /// `.interrupted` one; any other error passes through unchanged.
     public static func containerizationError(from error: any Error) -> any Error {
         switch error {
         case let failure as RuntimeFailure:
             ContainerizationError(failure.containerizationCode, message: failure.description)
+        case is CancellationError:
+            ContainerizationError(.interrupted, message: "the operation was cancelled")
         default:
             error
         }

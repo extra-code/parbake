@@ -200,13 +200,20 @@ public struct GuestCredentials: Sendable {
     }
 
     /// Runs one `security` command through its interactive mode, which exits with the command's status.
-    static func security(_ arguments: [String], securityPath: String = "/usr/bin/security") async throws -> SecurityResult {
+    /// - Throws: `RuntimeFailure.internalError` when `security` writes more than `captureLimit` bytes to either stream.
+    static func security(
+        _ arguments: [String], securityPath: String = "/usr/bin/security", captureLimit: Int = HostProcess.defaultCaptureLimit
+    ) async throws -> SecurityResult {
         for argument in arguments {
             try ScriptInput.check(argument, field: "keychain argument")
         }
         let command = arguments.map(quoted).joined(separator: " ")
         let result = try await HostProcess.run(
-            URL(fileURLWithPath: securityPath), arguments: ["-i"], input: Data((command + "\n").utf8))
+            URL(fileURLWithPath: securityPath), arguments: ["-i"], input: Data((command + "\n").utf8),
+            captureLimit: captureLimit)
+        guard !result.outputTruncated, !result.errorOutputTruncated else {
+            throw RuntimeFailure.internalError("security wrote more than \(captureLimit) bytes of output")
+        }
         return SecurityResult(
             status: result.status,
             output: String(decoding: result.output, as: UTF8.self),
