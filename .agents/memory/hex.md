@@ -103,3 +103,5 @@ perspectives:
   State plan-approved; three open questions with recommendations). Branch `hex/audit-behaviour-fixes` from `main`, created by the human.
 - 2026-11-27 /hex-execute plan_audit_behaviour_fixes → review: W0, PA, PR with PC, PS, PD, PW merged, two fix passes,
   `task clean check` green at `580a200` under `LC_ALL=C`; H1 and H2 (attended) open before /hex-finalize.
+- 2026-12-09 plan_audit_behaviour_fixes (PR #23) → done, released as `v0.2.2`; active-plan pointer cleared, no plan in flight.
+  Open follow-ups stay in its Status block.

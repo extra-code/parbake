@@ -2,11 +2,12 @@
 
 ## Status
 
-- State:   review
+- State:   done
 - Tier:    high
 - Tier-grammar: 5
-- Updated: 2026-12-03
-- Next:    /hex-finalize
+- Updated: 2026-12-09
+- Next:    none — merged as PR #23, released as `v0.2.2`
+- Finalized: 2026-12-03 — eight signed commits, release gate `task clean check` green, pushed; merged 2026-12-06 as `c4e4d15`
 - Reviewed: 580a200
 - Executed: W0 `8245393`; PA, PR with PC, PS, PD, PW merged; two fix passes; integration gate
   `task clean check` exit 0 at `580a200` (run under `LC_ALL=C`): 585 tests in five runs passed, 3 skipped
