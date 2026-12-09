@@ -8,7 +8,7 @@ The commands below use two variables. They last only for the current terminal. S
 
 ```bash
 CONTAINER_PKG=ghcr.io/extra-code/container:1.7.1_01
-PARBAKE_PKG=ghcr.io/extra-code/parbake:0.2.1
+PARBAKE_PKG=ghcr.io/extra-code/parbake:0.2.2
 ```
 
 Most problems show in one line. Run it after every start, stop or upgrade.

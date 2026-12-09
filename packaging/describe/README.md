@@ -16,7 +16,7 @@ Install both packages, each behind a link under `~/.parbake`:
 
 ```bash
 ocx package install --link ~/.parbake/container ghcr.io/extra-code/container:1.7.1_01
-ocx package install --link ~/.parbake/plugin ghcr.io/extra-code/parbake:0.2.1
+ocx package install --link ~/.parbake/plugin ghcr.io/extra-code/parbake:0.2.2
 ```
 
 The install lines use the registry names, because the signature trust policies match them.
