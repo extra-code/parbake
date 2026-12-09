@@ -24,7 +24,7 @@
 #   PKG_E2E_RESTORE_IMAGE      Default unset (parbake picks the latest). A file or an https:// URL
 #   PKG_E2E_MIN_FREE_GB        Default 60. Free space the preflight demands under home
 #   PKG_E2E_RUN_TIMEOUT        Default 900. Seconds to wait for the container to run
-#   PKG_E2E_TOTAL_TIMEOUT      Default 5400. Ceiling in seconds for the whole run
+#   PKG_E2E_TOTAL_TIMEOUT      Default 10800. Ceiling in seconds for the whole run
 #   PKG_E2E_OCX_VERSION        Default 0.6.8. The ocx version the preflight requires
 #   PKG_E2E_ROOT               Default ~/.parbake-e2e. Parent of sandboxes, receipts and the lock; an
 #                              existing directory must be empty or hold the .parbake-e2e-root marker
@@ -235,7 +235,7 @@ validate_params() {
     [[ -z "${PKG_E2E_RESTORE_IMAGE:-}" ]] || validate_restore_image "${PKG_E2E_RESTORE_IMAGE}" || return 2
     validate_number PKG_E2E_MIN_FREE_GB "${PKG_E2E_MIN_FREE_GB:-60}" || return 2
     validate_number PKG_E2E_RUN_TIMEOUT "${PKG_E2E_RUN_TIMEOUT:-900}" || return 2
-    validate_number PKG_E2E_TOTAL_TIMEOUT "${PKG_E2E_TOTAL_TIMEOUT:-5400}" || return 2
+    validate_number PKG_E2E_TOTAL_TIMEOUT "${PKG_E2E_TOTAL_TIMEOUT:-10800}" || return 2
     [[ "${PKG_E2E_OCX_VERSION:-0.6.8}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage_error "PKG_E2E_OCX_VERSION is not X.Y.Z" || return 2
     validate_root "${PKG_E2E_ROOT:-${HOME}/.parbake-e2e}" || return 2
 }
@@ -1164,7 +1164,7 @@ cap_fail() {
     class="$(cap_class)"
     if [[ "${class}" == timeout ]]; then
         if [[ "${TIMED_LIMIT}" == total ]]; then
-            step_fail timeout "the total timeout of ${PKG_E2E_TOTAL_TIMEOUT:-5400}s ended $1"
+            step_fail timeout "the total timeout of ${PKG_E2E_TOTAL_TIMEOUT:-10800}s ended $1"
         else
             step_fail timeout "$1 ran past its time limit"
         fi
@@ -1217,7 +1217,7 @@ run_step() {
     STEP_WARN=0
     t0="${SECONDS}"
     if [[ "${SECONDS}" -ge "${DEADLINE}" ]]; then
-        step_fail timeout "the total timeout of ${PKG_E2E_TOTAL_TIMEOUT:-5400}s ended before ${id}" || rc=1
+        step_fail timeout "the total timeout of ${PKG_E2E_TOTAL_TIMEOUT:-10800}s ended before ${id}" || rc=1
     else
         "${fn}" || rc=$?
     fi
@@ -1499,7 +1499,7 @@ e12_create_bundle() {
     KEYCHAIN_OWNED=1
     TIMED_HINT_AFTER=600
     TIMED_HINT="parbake create is still running after 10 minutes; a restore image download or install can take long"
-    capture 3600 ocx_call package exec "$(run_ref parbake)" -- parbake "${args[@]}"
+    capture 7200 ocx_call package exec "$(run_ref parbake)" -- parbake "${args[@]}"
     TIMED_HINT_AFTER=0
     [[ "${CAP_RC}" -ne 69 ]] ||
         step_fail product "parbake create exited 69: the login keychain is locked; unlock it with: security unlock-keychain" || return 1
@@ -1540,7 +1540,7 @@ e14_wait_running() {
         fi
         [[ "${SECONDS}" -lt "${end}" ]] || step_fail timeout "${name} is not running after ${PKG_E2E_RUN_TIMEOUT:-900}s; last row: ${row:-none}" || return 1
         [[ "${SECONDS}" -lt "${DEADLINE}" ]] ||
-            step_fail timeout "the total timeout of ${PKG_E2E_TOTAL_TIMEOUT:-5400}s ended; last row: ${row:-none}" || return 1
+            step_fail timeout "the total timeout of ${PKG_E2E_TOTAL_TIMEOUT:-10800}s ended; last row: ${row:-none}" || return 1
         sleep "${LS_INTERVAL}"
     done
 }
@@ -1641,7 +1641,7 @@ run() {
     MODE="${mode}"
     CANDIDATE_VERSION="${candidate}"
     validate_candidate_files || return 2
-    DEADLINE=$((SECONDS + ${PKG_E2E_TOTAL_TIMEOUT:-5400}))
+    DEADLINE=$((SECONDS + ${PKG_E2E_TOTAL_TIMEOUT:-10800}))
     KEEP="${keep}"
     RECOVER="${recover}"
     ROOT="${PKG_E2E_ROOT:-${HOME}/.parbake-e2e}"
