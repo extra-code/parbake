@@ -21,10 +21,22 @@ vars:
   PLUGIN_DIR: "{{.INSTALL_ROOT}}/libexec/container-plugins/{{.NAME}}"
   # Naming the binding resolves only that tool, not the whole group.
   SHELLCHECK: ocx exec -g lint shellcheck -- shellcheck
-  SHFMT: ocx exec -g lint shfmt -- shfmt -i 4 -ci
+  SHFMT: ocx exec -g lint shfmt -- shfmt
   REUSE: ocx exec -g lint uv -- uvx --from 'reuse[charset-normalizer]==6.2.0' reuse
-  SHELL_FILES:
-    sh: git ls-files '*.sh'
+  ACTIONLINT: ocx exec -g lint actionlint -- actionlint
+  ZIZMOR: ocx exec -g lint uv -- uvx --from 'zizmor==1.33.1' zizmor
+  # Compiler flags of the build gate; build, test and the --show-bin-path calls all pass them.
+  SWIFT_GATE_FLAGS: -Xswiftc -warnings-as-errors
+  # NUL-separated list of the Swift sources git tracks; feed it to `xargs -0`.
+  SWIFT_LIST: git ls-files -z '*.swift'
+  # NUL-separated list of the shell files among the tracked and untracked-not-ignored regular
+  # files (shfmt -f decides by extension or shebang); feed it to `xargs -0`. Needs `set: [pipefail]`.
+  # ShellCheck and shfmt run over this list; scripts/lint-shell.sh builds its own list of the same set.
+  SHELL_LIST: >-
+    git ls-files -z -co --exclude-standard
+    | xargs -0 sh -c 'for f; do if [ -f "$f" ] && [ ! -L "$f" ]; then printf "%s\0" "$f"; fi; done' sh
+    | xargs -0 {{.SHFMT}} -f --
+    | tr '\n' '\000'
 
 tasks:
   default:
@@ -40,7 +52,7 @@ tasks:
   build:
     desc: Build all products (CONFIGURATION=debug|release)
     cmds:
-      - "{{.SWIFT}} build -c {{.CONFIGURATION}}"
+      - "{{.SWIFT}} build -c {{.CONFIGURATION}} {{.SWIFT_GATE_FLAGS}}"
 
   sign:identity:
     internal: true
@@ -59,7 +71,7 @@ tasks:
     desc: Build and sign the binaries with their entitlements (CODESIGN_IDENTITY, default ad hoc; PARBAKE_CODESIGN_IDENTITY for parbake alone)
     vars:
       BIN_DIR:
-        sh: "{{.SWIFT}} build -c {{.CONFIGURATION}} --show-bin-path"
+        sh: "{{.SWIFT}} build -c {{.CONFIGURATION}} {{.SWIFT_GATE_FLAGS}} --show-bin-path"
     cmds:
       - task: sign:identity
       - task: build
@@ -71,12 +83,12 @@ tasks:
     desc: Print the build output directory
     silent: true
     cmds:
-      - "{{.SWIFT}} build -c {{.CONFIGURATION}} --show-bin-path"
+      - "{{.SWIFT}} build -c {{.CONFIGURATION}} {{.SWIFT_GATE_FLAGS}} --show-bin-path"
 
   test:
     desc: Run the Swift tests
     cmds:
-      - "{{.SWIFT}} test -c {{.CONFIGURATION}}"
+      - "{{.SWIFT}} test -c {{.CONFIGURATION}} {{.SWIFT_GATE_FLAGS}}"
 
   coverage:
     desc: Run the tests with coverage and print line coverage per module
@@ -88,7 +100,7 @@ tasks:
     deps: [sign]
     vars:
       BIN_DIR:
-        sh: "{{.SWIFT}} build -c {{.CONFIGURATION}} --show-bin-path"
+        sh: "{{.SWIFT}} build -c {{.CONFIGURATION}} {{.SWIFT_GATE_FLAGS}} --show-bin-path"
     cmds:
       - mkdir -p "{{.PLUGIN_DIR}}/bin"
       - install -m 0755 "{{.BIN_DIR}}/{{.NAME}}" "{{.PLUGIN_DIR}}/bin/{{.NAME}}"
@@ -109,18 +121,21 @@ tasks:
       - task: fmt:sh
 
   fmt:swift:
+    set: [pipefail]
     cmds:
-      - "{{.SWIFT}} format --recursive --configuration .swift-format -i Sources Tests Package.swift"
+      - "{{.SWIFT_LIST}} | xargs -0 {{.SWIFT}} format --configuration .swift-format -i --"
 
   fmt:sh:
+    set: [pipefail]
     cmds:
-      - "{{.SHFMT}} -w {{.SHELL_FILES | catLines}}"
+      - "{{.SHELL_LIST}} | xargs -0 {{.SHFMT}} -w --"
 
   lint:
-    desc: Check Swift and shell formatting, lint shell scripts, check licence headers
+    desc: Check Swift and shell formatting, lint shell scripts and workflows, check licence headers
     cmds:
       - task: lint:swift
       - task: lint:sh
+      - task: lint:workflows
       - task: lint:reuse
       - task: lint:boundaries
       - task: lint:release
@@ -133,13 +148,107 @@ tasks:
       - "{{.REUSE}} lint"
 
   lint:swift:
+    set: [pipefail]
     cmds:
-      - "{{.SWIFT}} format lint --recursive --configuration .swift-format Sources Tests Package.swift"
+      - |
+        if [ ! -f .swift-version ]; then
+          echo "error: .swift-version is missing; it must hold the pinned toolchain as X.Y.Z" >&2
+          exit 1
+        fi
+        pin=$(cat .swift-version)
+        if ! printf '%s\n' "$pin" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          echo "error: .swift-version holds \"$pin\"; it must hold one version as X.Y.Z" >&2
+          exit 1
+        fi
+        have=$({{.SWIFT}} --version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)[ (].*/\1/p' | head -n 1)
+        if [ "$have" != "$pin" ]; then
+          echo "error: the toolchain is Swift ${have:-unknown}, .swift-version pins $pin" >&2
+          exit 1
+        fi
+      - |
+        count=$({{.SWIFT_LIST}} | tr -cd '\0' | wc -c) || exit 1
+        if [ "$count" -eq 0 ]; then
+          echo "error: the Swift source list is empty; git ls-files found no tracked *.swift file" >&2
+          exit 1
+        fi
+      - "{{.SWIFT_LIST}} | xargs -0 {{.SWIFT}} format lint --strict --configuration .swift-format --"
 
   lint:sh:
+    set: [pipefail]
     cmds:
-      - "{{.SHELLCHECK}} {{.SHELL_FILES | catLines}}"
-      - "{{.SHFMT}} -d {{.SHELL_FILES | catLines}}"
+      - |
+        count=$({{.SHELL_LIST}} | tr -cd '\0' | wc -c) || exit 1
+        if [ "$count" -eq 0 ]; then
+          echo "error: the shell file list is empty; shfmt -f found no shell file" >&2
+          exit 1
+        fi
+      - "{{.SHELL_LIST}} | xargs -0 {{.SHELLCHECK}} --"
+      - "{{.SHELL_LIST}} | xargs -0 {{.SHFMT}} -d --"
+      - scripts/lint-shell.sh --self-test
+      - scripts/lint-shell.sh
+
+  lint:workflows:
+    cmds:
+      - scripts/lint-workflows.sh --self-test
+      - scripts/lint-workflows.sh
+      # actionlint only runs ShellCheck on `run:` bodies when it finds the binary, so pass its path.
+      - |
+        shellcheck_bin=$(ocx exec -g lint shellcheck -- /bin/sh -c 'command -v shellcheck') || shellcheck_bin=
+        if [ -z "$shellcheck_bin" ] || [ ! -x "$shellcheck_bin" ]; then
+          echo "error: cannot resolve the ShellCheck binary through the OCX lint group" >&2
+          exit 1
+        fi
+        if [ -z "$(find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) -print -quit)" ]; then
+          echo "error: no workflow files under .github/workflows" >&2
+          exit 1
+        fi
+        find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 \
+          | xargs -0 {{.ACTIONLINT}} -shellcheck="$shellcheck_bin"
+      - "{{.ZIZMOR}} --min-severity medium --offline .github/workflows"
+
+  lint:docs:
+    cmds:
+      - scripts/lint-docs.sh --self-test
+      - scripts/lint-docs.sh
+
+  lint:comments:
+    cmds:
+      - |
+        checks=.claude/skills/code-docs-reference/checks
+        for f in "$checks/comment_census.py" "$checks/linkage_check.py" .code-docs-length.json .code-docs-linkage.json; do
+          if [ ! -f "$f" ]; then
+            echo "error: $f is missing" >&2
+            exit 1
+          fi
+        done
+      - python3 .claude/skills/code-docs-reference/checks/comment_census.py --root . --check .code-docs-length.json
+      - python3 .claude/skills/code-docs-reference/checks/linkage_check.py ids --root . --check .code-docs-linkage.json
+      - python3 .claude/skills/code-docs-reference/checks/linkage_check.py pointers --root . --check .code-docs-linkage.json
+
+  # The docs and comment checks are installed by `grim install` into git-ignored .claude/skills/.
+  # The stamp file records the last successful install; a newer grimoire.lock or a missing script reinstalls.
+  lint:rules:
+    cmds:
+      - |
+        stamp=.claude/skills/.grim-install-stamp
+        prose=.claude/skills/docs-quality-reference/checks/prose.py
+        census=.claude/skills/code-docs-reference/checks/comment_census.py
+        if [ ! -f grimoire.lock ]; then
+          echo "error: grimoire.lock is missing; the pinned docs and comment checks cannot be installed" >&2
+          exit 1
+        fi
+        if [ ! -f "$prose" ] || [ ! -f "$census" ] || [ ! -f "$stamp" ] || [ -n "$(find grimoire.lock -newer "$stamp")" ]; then
+          grim install || exit 1
+          touch "$stamp" || exit 1
+        fi
+        for script in "$prose" "$census"; do
+          if [ ! -f "$script" ]; then
+            echo "error: check script $script is missing after grim install" >&2
+            exit 1
+          fi
+        done
+      - task: lint:docs
+      - task: lint:comments
 
   lint:boundaries:
     cmds:
@@ -227,7 +336,15 @@ tasks:
       - ocx exec -g release -- git-cliff --config cliff.toml --latest --output .build/release-assets/changelog.md
 
   check:
-    desc: Lint, build, sign and test — the full local gate
+    desc: Lint, install and run the docs and comment checks, build, sign and test — the full local gate
+    cmds:
+      - task: lint
+      - task: lint:rules
+      - task: sign
+      - task: test
+
+  check:release:
+    desc: Lint, build, sign and test without the grim-installed docs and comment checks — the release gate
     cmds:
       - task: lint
       - task: sign

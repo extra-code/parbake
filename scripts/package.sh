@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Christian Semmelmann
 # SPDX-License-Identifier: Apache-2.0
+# Kind: TOOL
+# bash-floor: 3.2
 
 # --- usage ---
 # Builds the OCX package of the Parbake plugin: container-runtime-macos, parbake and parbake-agent.

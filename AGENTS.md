@@ -35,8 +35,9 @@ clone needs only `grim install`.
 
 ## Verification
 
-Run `task check` before considering a change complete: it lints Swift and shell sources, builds,
-signs three executables, and runs the Swift tests. The plugin and `parbake` carry the
+Run `task check` before considering a change complete: it runs `lint`, `lint:rules`, `sign` and `test`.
+`task check:release` runs the same without `lint:rules`; the release build uses it. `task build` and
+`task test` fail on a compiler warning. `sign` signs three executables. The plugin and `parbake` carry the
 virtualization entitlement; `parbake-agent` is signed without it.
 `task` and the lint tools come from OCX (`ocx.toml`); `task setup` renders the toolchain. In a hex run (a
 /hex-execute pipeline or step), the run's integration and release gates satisfy "verify before
@@ -52,7 +53,19 @@ commit"; commits use `--no-verify`.
 - Gated tests need host features and skip without them: a usable login keychain (tag `.keychain`),
   `/usr/bin/hdiutil` (`.hdiutil`) and macOS 27 for ASIF (`.asif`).
 - Fresh gate: `task clean check`.
-- Formatting: `task fmt` (swift-format with `.swift-format`, shfmt for `scripts/`).
+- Formatting: `task fmt` (swift-format with `.swift-format`, shfmt with the style of `.editorconfig`).
+- Pins: `.swift-version` pins the Swift patch version, and `lint:swift` fails on another toolchain. `Package.swift` enables the upcoming and experimental
+  Swift features for every target in one loop.
+- Shell: a new script carries the `# Kind:` and `# bash-floor: 3.2` header lines after the SPDX lines.
+  `lint:workflows` requires `defaults.run.shell: bash` in every workflow with a `run:` step;
+  `.github/actionlint.yaml` declares the runner labels actionlint accepts.
+- Docs and comments: a published page (`docs/**`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+  `packaging/describe/README.md`) declares `doc_type` in its first 12 lines; a tutorial, how-to or landing page also declares `doc_tier`, and
+  the page-type check allows four `Error:` entries on a page. `lint:docs` checks links under `docs/` only. `lint:rules` runs `grim install` first when the
+  checks are missing or `grimoire.lock` is newer than the installation, so the first run needs network. It then runs
+  `lint:docs` and `lint:comments`. Nobody edits `.code-docs-length.json` or `.code-docs-linkage.json` by hand. Refresh the length baseline with
+  `python3 .claude/skills/code-docs-reference/checks/comment_census.py --root . --update .code-docs-length.json`;
+  raising a count needs `--allow-regression`.
 - Licence headers: a new source file starts with the two SPDX lines; `task lint` runs `reuse lint`.
 - Generated files: `Package.resolved` is never edited by hand; regenerate it with
   `/usr/bin/swift package resolve`, only when `Package.swift` changes.

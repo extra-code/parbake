@@ -105,8 +105,10 @@ channel. That decision is deferred until the distribution format and consumer wo
    not trigger release jobs.
 2. Tag creation is restricted by the repository's protected-tag rules to release maintainers.
 3. The tagged commit must be reachable from `main`; the workflow fails before building if it is not.
-4. The workflow validates the version, runs the project's required check, builds and signs the
-   release binaries from the tagged commit, and verifies their reported versions.
+4. The workflow validates the version and runs `task check:release` (lint, sign and test). That
+   task omits the docs and comment checks, which need rule packages that the release build does not
+   install. The workflow then builds and signs the release binaries from the tagged commit and
+   verifies their reported versions.
 5. The workflow generates release notes from the previous version tag through the current tag.
 6. Release notes and build outputs are reviewable artifacts. No package publication is performed
    until a distribution ADR defines it.
@@ -169,7 +171,7 @@ tag-range notes provide a repeatable record of the commits in each release.
 - [ ] Fetch full history and all tags for the release-note job.
 - [ ] Enforce protected `v*` tags for designated release maintainers in repository settings.
 - [ ] Verify the tag commit is reachable from `main` before the release build.
-- [ ] Run `task check`, the ADR 0012 stamped release build and artifact-version checks.
+- [ ] Run `task check:release`, the ADR 0012 stamped release build and artifact-version checks.
 - [ ] Preserve `.build/release-assets/changelog.md` and build outputs as reviewable CI artifacts
   without publishing them to an undefined channel.
 - [ ] Document the release-tag procedure and the distinct role of `CHANGELOG.md`.

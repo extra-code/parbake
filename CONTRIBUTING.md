@@ -25,12 +25,16 @@ The other requirements are in the [README](README.md#requirements). Builds are s
 
 | Task | Does |
 |---|---|
-| `task check` | lint, build, sign and test; run it before every pull request |
+| `task check` | `lint`, `lint:rules`, `sign` and `test`; run it before every pull request |
+| `task check:release` | the same without `lint:rules`; the release build uses it |
+| `task lint:rules` | check the docs and the comment baselines; the first run installs the rule packages with `grim install` and needs network |
+| `task lint:workflows` | check the workflows with actionlint, zizmor and `scripts/lint-workflows.sh` |
 | `task fmt` | format Swift with `.swift-format` and shell scripts with shfmt |
 | `task test` | run the Swift tests; `/usr/bin/swift test --filter <Suite>` runs one suite |
 | `task coverage` | print line coverage per module; it reports and sets no threshold |
 | `task install` | install the signed plugin into `INSTALL_ROOT` (default `/usr/local`) |
 
+`.swift-version` pins the Swift patch version; `task lint:swift` fails on another toolchain. A compiler warning fails `task build` and `task test`.
 `task check` does not boot a guest. For a change to the runtime, the guest agent or parbake,
 boot one with `scripts/dev-env.sh up` and `scripts/dev-env.sh run <bundle>`.
 
@@ -54,6 +58,7 @@ Two repositories release two OCX packages, both `darwin/arm64` and signed ad hoc
 - A Parbake release is the tag `vX.Y.Z` on a commit on `main`. The workflow `.github/workflows/release.yml` builds, verifies and signs ad hoc, then uploads the binaries, the generated notes and the plugin package as workflow artifacts. The `publish` job pushes the package to `ghcr.io/extra-code/parbake` and signs it.
 - `packaging/container.tag` names the container tag a Parbake release pairs with. The release job checks that `ocx/source-revision` at the fork tag `ocx-<tag>` equals the fork revision in `Package.resolved`. A mismatch stops the run before any push. `CHANGELOG.md` names the paired tag.
 - Release order: `task e2e:package:candidate VERSION=X.Y.Z` with a pass receipt before the `vX.Y.Z` tag. After the publish and the index announce, `task e2e:package` with a pass receipt. Both runs are attended.
+- The release build runs `task check:release`.
 - `task release:build VERSION=X.Y.Z` builds a release locally. Local and untagged builds report `0.0.0-dev`.
 - `task release:notes` writes `.build/release-assets/changelog.md` with git-cliff.
 - `task package VERSION=X.Y.Z` builds the plugin package locally as a dry run. Add `RELEASE_ALLOW_NON_MAIN=1` off `main`. Before the fork tag is pushed, set `PACKAGE_PAIR_LOCATION` to a fork clone so the pairing check can read it. The archive lands in `.build/package/`.

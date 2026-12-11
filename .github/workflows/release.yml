@@ -55,20 +55,11 @@ jobs:
             exit 1
           fi
 
-      # The package is excluded so a cache written by another ref never reaches the signed
-      # package; a tag run cannot hit a per-tag cache anyway.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build
-            !.build/package
-          key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-
       - uses: ocx-sh/setup-ocx@eaeb6788da6191868a1310cc2bba93233b586369 # v1.4.1
         with:
           version: 0.6.8
 
-      - run: task check
+      - run: task check:release
 
       - name: Read the container tag
         id: container-tag
