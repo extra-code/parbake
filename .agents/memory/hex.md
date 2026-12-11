@@ -105,3 +105,8 @@ perspectives:
   `task clean check` green at `580a200` under `LC_ALL=C`; H1 and H2 (attended) open before /hex-finalize.
 - 2026-12-09 plan_audit_behaviour_fixes (PR #23) → done, released as `v0.2.2`; active-plan pointer cleared, no plan in flight.
   Open follow-ups stay in its Status block.
+- 2026-12-11 /hex-plan high → active plan: `.agents/plans/plan_audit_gates.md`
+  (gates from the rule audit; W0 + PS, PH, PW, PD in one wave + the attended run H1; State plan-approved;
+  three open questions with recommendations).
+- 2026-12-11 /hex-execute plan_audit_gates → review: W0, PS, PH, PW, PD merged, two fix passes, `task clean check`
+  green at `40fe692` under `LC_ALL=C` and `de_DE.UTF-8`; H1 (attended) open before /hex-finalize.
