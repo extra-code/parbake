@@ -130,7 +130,7 @@ The `container` package is a temporary patched build of Apple `container`. It go
    /Users/<you>/.parbake/root/libexec/container-plugins/container-runtime-macos/config.toml
    ```
 
-   If `ls` reports no such file, a link points at nothing. See [Parbake package troubleshooting](package-troubleshooting.md#error-run-reports-no-macos-runtime).
+   If `ls` reports no such file, a link points at nothing. See [Parbake package troubleshooting](package-troubleshooting-services.md#error-run-reports-no-macos-runtime).
 
 ## Use one entry point
 
@@ -284,5 +284,6 @@ The stock `container ls` works again.
 
 - [Upgrade or uninstall the packages](package.md).
 - [Fix a package problem](package-troubleshooting.md), such as a `program` line that shows the wrong path.
+- [Fix a service problem](package-troubleshooting-services.md).
 - [README](../README.md) lists the run options, the bundle roots, the limitations and the exit codes.
 - [Security](../SECURITY.md) covers the trust model, and [Signing](signing.md) explains the ad-hoc signature.
