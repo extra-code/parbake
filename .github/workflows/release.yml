@@ -23,6 +23,9 @@ jobs:
     name: build release assets
     runs-on: xcode-27
     timeout-minutes: 60
+    # The Xcode whose Swift is the version .swift-version pins.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     outputs:
       version: ${{ steps.version.outputs.version }}
       artifact-id: ${{ steps.upload-package.outputs.artifact-id }}
