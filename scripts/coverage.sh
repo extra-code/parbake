@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Christian Semmelmann
 # SPDX-License-Identifier: Apache-2.0
+# Kind: TOOL
+# bash-floor: 3.2
 
 # Runs the test suite with code coverage and prints line coverage per module.
 #
@@ -45,7 +47,8 @@ modules() {
 # aggregate MODULE...: reads an `llvm-cov export -format=lcov` on stdin and prints the table.
 # Files outside Sources/<module>/ count toward no module.
 aggregate() {
-    awk -v modules="$*" '
+    # LC_ALL=C: under a decimal-comma locale awk prints 57,5% and the table does not match.
+    LC_ALL=C awk -v modules="$*" '
         BEGIN {
             n = split(modules, names, " ")
             for (i = 1; i <= n; i++) {
@@ -128,7 +131,7 @@ run() {
 }
 
 self_test() {
-    local want got
+    local want got locale_got locales
     want="$(
         cat <<'TABLE'
 module                       lines covered percent
@@ -146,6 +149,18 @@ TABLE
         printf 'self-test FAILED: aggregation differs\n--- want\n%s\n--- got\n%s\n' "${want}" "${got}" >&2
         return 1
     fi
+    locales="$(locale -a 2>/dev/null || true)"
+    if grep -qx 'de_DE.UTF-8' <<<"${locales}"; then
+        locale_got="$(LC_ALL=de_DE.UTF-8 aggregate ParbakeVersion RuntimeMacOS container-runtime-macos parbake parbake-agent \
+            <"${SCRIPT_DIR}/fixtures/coverage-report.lcov")"
+        if [[ "${locale_got}" != "${want}" ]]; then
+            printf 'self-test FAILED: aggregation differs under de_DE.UTF-8\n--- want\n%s\n--- got\n%s\n' "${want}" "${locale_got}" >&2
+            return 1
+        fi
+        printf 'self-test ok: aggregation under de_DE.UTF-8\n'
+    else
+        printf 'self-test skipped: de_DE.UTF-8 is not installed, the decimal-comma locale case did not run\n'
+    fi
     WORK_DIR="$(mktemp -d)"
     if (export_lcov "${WORK_DIR}/report.lcov" false) 2>/dev/null; then
         printf 'self-test FAILED: a failing export did not stop the script\n' >&2
@@ -160,7 +175,7 @@ main() {
             self_test
             ;;
         -h | --help)
-            sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,3p;6,16p' "$0" | sed 's/^# \{0,1\}//'
             ;;
         "")
             run
