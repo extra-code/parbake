@@ -2,11 +2,13 @@
 
 ## Status
 
-- State:   review
+- State:   done
 - Tier:    high
 - Tier-grammar: 5
 - Updated: 2026-12-11
-- Next:    /hex-finalize
+- Next:    none — merged as PR #28
+- Finalized: 2026-12-11 — five signed commits, release gate `task clean check` green, pushed; a sixth commit selects
+  Xcode 27.2 in `ci.yml` and `release.yml` after the required check failed on the toolchain pin; merged 2026-12-11 as `dcfa4fd`
 - Open questions: the three recommendations are accepted (run started 2026-12-11).
 - Executed: W0 `1501e55`; PD `f160ca8`, PH `eb3a8e3`, PW `2d1c627`, PS `6cf8d65` merged in that order;
   feature branch `hex/audit-gates` from `main` `59c268f`, created by the human; pipelines ran in detached

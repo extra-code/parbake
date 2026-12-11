@@ -110,3 +110,5 @@ perspectives:
   three open questions with recommendations).
 - 2026-12-11 /hex-execute plan_audit_gates → review: W0, PS, PH, PW, PD merged, two fix passes, `task clean check`
   green at `40fe692` under `LC_ALL=C` and `de_DE.UTF-8`; H1 (attended) open before /hex-finalize.
+- 2026-12-11 plan_audit_gates (PR #28) → done; active-plan pointer cleared, no plan in flight.
+  Open follow-ups stay in its Status block.
