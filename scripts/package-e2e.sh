@@ -392,11 +392,13 @@ json_str() {
 
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-# filter_msg: stdin as one short line: no line that could carry a credential or key, at most six
-# lines, joined with " | ", cut to 400 bytes without leaving a partial UTF-8 sequence (iconv -c drops it).
+# filter_msg: stdin as one short line: no line that could carry a credential or key, no row of
+# curl's progress meter, at most six lines, joined with " | ", cut to 400 bytes without leaving a
+# partial UTF-8 sequence (iconv -c drops it). curl ends a meter row with a carriage return, so
+# the rows count as lines; without that the meter fills the six lines and hides the error after it.
 filter_msg() {
-    local text
-    text="$({ LC_ALL=C grep -Eiv 'authorization|bearer|token|password|secret|PRIVATE KEY' || true; } | LC_ALL=C sed '/^[[:space:]]*$/d' | head -n 6 | paste -sd '|' - | LC_ALL=C sed 's/|/ | /g' | head -c 400)" || true
+    local text meter='^[[:space:]]*(% Total[[:space:]]|Dload[[:space:]]+Upload[[:space:]]|[0-9.]+[kMGTP]?([[:space:]]+[-0-9.:]+[kMGTPdhms]?){9,}[[:space:]]*$)'
+    text="$(LC_ALL=C tr '\r' '\n' | { LC_ALL=C grep -Eiv 'authorization|bearer|token|password|secret|PRIVATE KEY' || true; } | { LC_ALL=C grep -Ev "${meter}" || true; } | LC_ALL=C sed '/^[[:space:]]*$/d' | head -n 6 | paste -sd '|' - | LC_ALL=C sed 's/|/ | /g' | head -c 400)" || true
     printf '%s' "${text}" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null || true
 }
 
@@ -2786,6 +2788,10 @@ self_test_json() {
     expect_ok "json_str output is valid JSON" plutil -convert json -o /dev/null "${WORK}/j.json"
     st_check "filter_msg drops credential lines and joins the rest" \
         test "$(filter_msg <<<$'a "b"\nAuthorization: Bearer abc\nc')" = 'a "b" | c'
+    raw=$'==> Downloading x.ipsw\n  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\n                                 Dload  Upload   Total   Spent    Left  Speed\n\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\r  0 23.8G    0 12.4M    0     0  22.2M      0  0:18:15 --:--:--  0:18:15 22.2M\r 13 23.8G   13 3200M    0     0  5768k      0  1:12:12  0:09:28  1:02:44 5925k\ncurl: (56) Recv failure: Connection reset by peer\nerror: the download failed'
+    st_check "filter_msg drops curl's progress meter and keeps the error after it" \
+        test "$(filter_msg <<<"${raw}")" = '==> Downloading x.ipsw | curl: (56) Recv failure: Connection reset by peer | error: the download failed'
+    st_check "filter_msg keeps a line of plain numbers" test "$(filter_msg <<<$'exit 1\n404 12')" = 'exit 1 | 404 12'
     st_check "json_str writes the home directory as ~" test "$(json_str "${HOME}/x")" = '"~/x"'
     st_check "json_str writes the bare home directory as ~" test "$(json_str "${HOME}")" = '"~"'
     st_check "json_str leaves a longer directory name alone" test "$(json_str "${HOME}2/x")" = "\"${HOME}2/x\""
