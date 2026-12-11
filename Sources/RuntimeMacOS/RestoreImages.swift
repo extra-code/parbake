@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
+public import Foundation
 import Virtualization
 
 /// Where a restore image comes from: a local file, or a URL that is downloaded into the cache.

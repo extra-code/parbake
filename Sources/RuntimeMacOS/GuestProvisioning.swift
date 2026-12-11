@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import Virtualization
+public import Virtualization
 
 /// The user account and login settings a macOS 27 or later guest applies on its first boot
 /// after the restore, in place of the Setup Assistant.

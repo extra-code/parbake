@@ -73,7 +73,7 @@ final class GuestProcess: @unchecked Sendable {
             return pid
         }
         var fileDescriptors: [Int32] = []
-        defer { fileDescriptors.forEach { close($0) } }
+        defer { for descriptor in fileDescriptors { close(descriptor) } }
 
         func pipePair() throws -> (read: Int32, write: Int32) {
             var ends: [Int32] = [-1, -1]
@@ -323,7 +323,7 @@ final class GuestProcess: @unchecked Sendable {
                 defer { self.waiters = [:] }
                 return Array(self.waiters.values)
             }
-            waiters.forEach { $0.resume(returning: exit) }
+            for waiter in waiters { waiter.resume(returning: exit) }
         }
         thread.start()
     }
@@ -590,7 +590,7 @@ enum VsockConnection {
 private func withCStrings<Result>(_ strings: [String], _ body: (UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Result) -> Result {
     var pointers = strings.map { strdup($0) }
     pointers.append(nil)
-    defer { pointers.forEach { free($0) } }
+    defer { for pointer in pointers { free(pointer) } }
     return pointers.withUnsafeMutableBufferPointer { buffer in
         // The array always holds the terminating nil, so it is never empty and has a base address.
         guard let base = buffer.baseAddress else {

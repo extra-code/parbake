@@ -6,6 +6,7 @@ import Darwin
 import Foundation
 import ParbakeVersion
 import RuntimeMacOS
+import os
 
 @main
 struct ParbakeTool: AsyncParsableCommand {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import Virtualization
+public import Virtualization
 import vmnet
 
 /// A vmnet network the guest attaches to instead of Virtualization.framework NAT.

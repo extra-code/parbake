@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import ContainerizationError
+public import ContainerizationError
 import ParbakeVersion
 
 /// A failure with a known cause and remedy, shared by the plugin and the `parbake` tool.

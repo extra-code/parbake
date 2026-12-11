@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import vmnet
+public import vmnet
 
 /// Answers the DHCP requests of one guest on a vmnet network with its allocated address.
 ///

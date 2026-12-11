@@ -34,7 +34,7 @@ struct RuntimeLifecycleTests {
             self.expected = expected
         }
 
-        var testDescription: String { "signal \(signal) while \(state)" }
+        var testDescription: String { "signal \(String(describing: signal)) while \(state)" }
     }
 
     struct InputRow: Sendable {

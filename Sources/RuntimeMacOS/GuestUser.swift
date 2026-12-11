@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import ContainerizationOCI
+public import ContainerizationOCI
 
 /// The account a process in the guest runs as, as `container exec` names it.
 public enum GuestUser: Sendable, Equatable {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import ContainerizationError
+public import ContainerizationError
 import Darwin
 
 /// What the runtime does with a signal sent to a container's init process.

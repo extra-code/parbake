@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
+import Containerization
 import Darwin
 import Foundation
 import GRPCCore
@@ -227,4 +228,19 @@ struct UnimplementedCallTests {
         }
         #expect(code == .unimplemented)
     }
+
+    @Test
+    func testAnUnimplementedServerStreamingCallMapsTheSameWay() async throws {
+        let service = SandboxService()
+        let writer = RPCWriter(wrapping: DiscardingWriter())
+        let code = await rpcCode {
+            try await withServerContext { try await service.copy(request: CopyRequest(), response: writer, context: $0) }
+        }
+        #expect(code == .unimplemented)
+    }
+}
+
+private struct DiscardingWriter: RPCWriterProtocol {
+    func write(_ element: CopyResponse) async throws {}
+    func write(contentsOf elements: some Sequence<CopyResponse>) async throws {}
 }

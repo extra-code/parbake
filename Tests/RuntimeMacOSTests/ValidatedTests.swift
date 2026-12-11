@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
+import ContainerizationError
 import Testing
 
 @testable import RuntimeMacOS

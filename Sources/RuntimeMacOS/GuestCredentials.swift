@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import LocalAuthentication
 import Security
 
 /// Guest account passwords in the host user's login keychain.
@@ -46,9 +47,7 @@ public struct GuestCredentials: Sendable {
             if result.status == 0 || result.status == Self.itemNotFoundStatus { return }
             throw Self.failure(result, service: service, "probe the keychain")
         case .creatorOnly:
-            var query = baseQuery(account: Self.preflightAccount)
-            query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
-            let status = SecItemCopyMatching(query as CFDictionary, nil)
+            let status = SecItemCopyMatching(preflightQuery() as CFDictionary, nil)
             if status == errSecSuccess || status == errSecItemNotFound { return }
             throw Self.failure(status: status, service: service, "probe the keychain")
         }
@@ -69,6 +68,16 @@ public struct GuestCredentials: Sendable {
         return nil
     }
 
+    /// The lookup of the reserved account. Its context forbids interaction, so a lookup that needs the user fails
+    /// instead of showing a dialog; without it a locked keychain blocks a headless run on a prompt.
+    func preflightQuery() -> [String: Any] {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        var query = baseQuery(account: Self.preflightAccount)
+        query[kSecUseAuthenticationContext as String] = context
+        return query
+    }
+
     private func baseQuery(account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -77,12 +86,12 @@ public struct GuestCredentials: Sendable {
         ]
     }
 
-    static func failure(status: OSStatus, service: String, _ action: String) -> Error {
+    static func failure(status: OSStatus, service: String, _ action: String) -> any Error {
         if let failure = classify(status: status, errorOutput: "", service: service) { return failure }
         return RuntimeFailure.internalError("failed to \(action): keychain status \(status)")
     }
 
-    private static func failure(_ result: SecurityResult, service: String, _ action: String) -> Error {
+    private static func failure(_ result: SecurityResult, service: String, _ action: String) -> any Error {
         classify(status: result.status, errorOutput: result.errorOutput, service: service) ?? error(result, action)
     }
 
