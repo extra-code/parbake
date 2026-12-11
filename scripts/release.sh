@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Christian Semmelmann
 # SPDX-License-Identifier: Apache-2.0
+# Kind: TOOL
+# bash-floor: 3.2
 
 # Stamps and builds a tagged release.
 #
@@ -12,7 +14,7 @@
 # `stamp` needs exactly one `// STAMP:release` line under DIR/Sources, in ParbakeVersion.swift,
 # and that line must hold "0.0.0-dev". `build` resolves the commit as vX.Y.Z when that tag exists,
 # else HEAD, and requires it to be reachable from main (origin/main when main is absent). It
-# creates a detached worktree beside the checkout, stamps it, runs `task check` there, checks that
+# creates a detached worktree beside the checkout, stamps it, runs `task check:release` there, checks that
 # `parbake --version` and `container-runtime-macos --version` print X.Y.Z and that the agent binary
 # carries X.Y.Z, then copies the three signed binaries to .build/release-assets/X.Y.Z/. Only the
 # worktree it created is removed, on success or failure; the checkout's tracked files stay as they are.
@@ -107,7 +109,7 @@ build() {
     git -C "${REPO_ROOT}" worktree add --detach "${WORKTREE}" "${commit}"
 
     stamp "${WORKTREE}" "${version}"
-    (cd "${WORKTREE}" && task check)
+    (cd "${WORKTREE}" && task check:release)
     bin_dir="$(cd "${WORKTREE}" && task bin-path)"
     check_output "${bin_dir}/parbake" "${version}"
     check_output "${bin_dir}/container-runtime-macos" "${version}"
@@ -151,7 +153,7 @@ plant() { # plant DIR CONTENT
 }
 
 self_test() {
-    local work real marked dir version before after
+    local work real marked dir version before after call
     WORK="$(mktemp -d)"
     work="${WORK}"
     trap 'rm -rf "${WORK}"' EXIT
@@ -196,6 +198,13 @@ self_test() {
         printf 'self-test FAILED: a worktree appeared\n' >&2
         STATUS=1
     fi
+    call="    (cd \"\${WORKTREE}\" && task check:release)"
+    if grep -qxF -e "${call}" "${BASH_SOURCE[0]}"; then
+        printf 'self-test ok: build runs task check:release in the worktree\n'
+    else
+        printf 'self-test FAILED: build does not run task check:release in the worktree\n' >&2
+        STATUS=1
+    fi
     return "${STATUS}"
 }
 
@@ -210,7 +219,7 @@ main() {
             [[ $# -eq 2 ]] || die "usage: release.sh build X.Y.Z" || return 1
             build "$2"
             ;;
-        -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+        -h | --help) sed -n '2,3p;6,19p' "$0" | sed 's/^# \{0,1\}//' ;;
         *) die "usage: release.sh stamp DIR X.Y.Z | build X.Y.Z | --self-test" ;;
     esac
 }

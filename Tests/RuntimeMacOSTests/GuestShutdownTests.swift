@@ -13,7 +13,12 @@ struct GuestShutdownTests {
     private func run(_ fake: FakeGuestMachine, accepted: Bool, onRequest: @Sendable () -> Void = {}) async -> (GuestShutdown.Outcome, Int) {
         let counter = Counter()
         let outcome = await GuestShutdown.run(
-            fake, request: { counter.increment(); onRequest(); return accepted }, requestWait: requestWait, powerButtonWait: buttonWait)
+            fake,
+            request: {
+                counter.increment()
+                onRequest()
+                return accepted
+            }, requestWait: requestWait, powerButtonWait: buttonWait)
         return (outcome, counter.value)
     }
 

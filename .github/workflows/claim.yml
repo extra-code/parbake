@@ -8,6 +8,10 @@ on: workflow_dispatch
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   claim:
     name: claim the package in the OCX index

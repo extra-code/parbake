@@ -1,9 +1,9 @@
 [metadata]
 lock_version = 4
 declaration_hash_version = 1
-declaration_hash = "sha256:f03ec3676340beb5fffcc2f00216bb2c1c70626315c9cd2fd9041881cb6bbc95"
+declaration_hash = "sha256:63129ac302d00e85535bb75e5f4980cf451fd22f0a82fa5df5b349d24de06bbd"
 generated_by = "ocx 0.6.8"
-generated_at = "2026-11-26T18:14:55Z"
+generated_at = "2026-12-11T11:21:22Z"
 
 [[tool]]
 name = "grim"
@@ -32,6 +32,20 @@ declared = "ocx.sh/go-task/task:3.53.1"
 "linux/arm64" = "sha256:f5440402699c1f53b2941aa6e26049747c56a10ba730ba9692ffeaea6f429454"
 "windows/amd64" = "sha256:ac4b71cb82926c9e282074ab218e75989efe243836c761a2f4974dd31d34d94c"
 "windows/arm64" = "sha256:4a29127f29db746ab7c1d3991e4b35caa61c0f6687cc4aa2914c6fbb63a7f527"
+
+[[tool]]
+name = "actionlint"
+group = "lint"
+repository = "ocx.sh/actionlint/actionlint"
+declared = "ocx.sh/actionlint/actionlint:1.7.9"
+
+[tool.platforms]
+"darwin/amd64" = "sha256:5b1731ad4c6f726fc85e5be7b4a2dafad16ac6ec40ca3c5a77248e803ad0dab9"
+"darwin/arm64" = "sha256:07e67e47062e8e28d3f6d6b1108b04c804241a5f2d43731b0edcdb2baa85aa8a"
+"linux/amd64" = "sha256:b5064bac08cf04d7371b953732e7b6c0aa0a62a11519205fcb0aa41d39c930f8"
+"linux/arm64" = "sha256:0915d6dd3686fabfee85da24541cb10b58c3d34dd06a7cb9caa9fef09ce6a4a2"
+"windows/amd64" = "sha256:7f5d6dd73340d4effd95f2b6cc791018c52267486344d12dc81c00f28df692b5"
+"windows/arm64" = "sha256:99f689b84286396e1b8ff09ae7b0152fde3be30b516beef155b8bcd367a56f52"
 
 [[tool]]
 name = "shellcheck"

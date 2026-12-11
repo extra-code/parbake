@@ -1,0 +1,17 @@
+root = true
+
+[*]
+end_of_line = lf
+insert_final_newline = true
+
+# Shell style of the .sh files: four spaces, indented case.
+[*.{sh,bash,bats,ksh}]
+indent_style = space
+indent_size = 4
+switch_case_indent = true
+
+# Same style for the extensionless scripts, such as the dev-env fixtures.
+[[shell]]
+indent_style = space
+indent_size = 4
+switch_case_indent = true

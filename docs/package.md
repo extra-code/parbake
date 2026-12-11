@@ -77,4 +77,5 @@ Start the stock services again with `/usr/local/bin/container system start`.
 ## Next steps
 
 - [Fix a package problem](package-troubleshooting.md).
+- [Fix a service problem](package-troubleshooting-services.md).
 - [Remove everything](../README.md#remove-everything) covers your bundles, the restore image cache and the keychain items.

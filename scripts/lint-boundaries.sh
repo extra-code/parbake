@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Christian Semmelmann
 # SPDX-License-Identifier: Apache-2.0
+# Kind: TOOL
+# bash-floor: 3.2
 
 # Checks the module boundaries and the process hardening rules of the Swift sources.
 #
@@ -135,7 +137,7 @@ main() {
             return
             ;;
         -h | --help)
-            sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,3p;6,14p' "$0" | sed 's/^# \{0,1\}//'
             return
             ;;
     esac

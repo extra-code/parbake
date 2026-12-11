@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
+public import Foundation
 
 /// Where parbake keeps bundles and restore images by default; `PARBAKE_HOME` moves both.
 public struct ParbakeHome: Sendable {

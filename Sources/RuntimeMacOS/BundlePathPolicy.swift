@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Darwin
-import Foundation
+public import Foundation
 
 /// The directories a bundle label may name, and the checks a bundle must pass.
 public struct BundlePathPolicy: Sendable {

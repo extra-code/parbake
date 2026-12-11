@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import os
+public import os
 
 public enum LogSubsystem {
     public static let name = "container-runtime-macos"

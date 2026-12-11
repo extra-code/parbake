@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
+public import Foundation
 
 /// An exclusive advisory lock on a file, held until `release()` or deallocation.
 ///

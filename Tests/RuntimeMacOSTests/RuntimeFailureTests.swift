@@ -40,8 +40,10 @@ struct RuntimeFailureTests {
             failure: .restoreImageMissing(path: "/r.ipsw"), contains: ["/r.ipsw", "--restore-image"], exitCode: 66, code: .notFound),
         Row(failure: .vmLimitReached, contains: ["two macOS guests", "stop one", "reboot the host", "slot"], exitCode: 69, code: .unsupported),
         Row(
-            failure: .guestStopped(exitCode: 3), contains: ["the guest stopped with exit code 3 before it answered; boot it again and check the guest's console"], exitCode: 1, code: .interrupted),
-        Row(failure: .guestStopped(exitCode: nil), contains: ["the guest stopped before it answered; boot it again and check the guest's console"], exitCode: 1, code: .interrupted),
+            failure: .guestStopped(exitCode: 3), contains: ["the guest stopped with exit code 3 before it answered; boot it again and check the guest's console"], exitCode: 1,
+            code: .interrupted),
+        Row(
+            failure: .guestStopped(exitCode: nil), contains: ["the guest stopped before it answered; boot it again and check the guest's console"], exitCode: 1, code: .interrupted),
         Row(failure: .internalError("cannot run /x: no such file"), contains: ["cannot run /x: no such file"], exitCode: 1, code: .internalError),
         Row(
             failure: .bundlePath(.notAbsolute("bundle")), contains: ["bundle is not an absolute path"], exitCode: 1, code: .invalidArgument),

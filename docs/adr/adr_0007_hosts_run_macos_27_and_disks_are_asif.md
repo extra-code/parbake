@@ -1,3 +1,5 @@
+<!-- doc_type: explanation -->
+
 # ADR: Hosts run macOS 27 or later, and every bundle disk is ASIF
 
 ## Metadata

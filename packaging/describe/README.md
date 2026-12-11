@@ -3,6 +3,7 @@ title: Parbake
 description: Run macOS guests as containers with Apple container on Apple silicon.
 keywords: macos,virtualization,container,apple-silicon,ci
 ---
+<!-- doc_type: readme -->
 
 # Parbake
 

@@ -6,7 +6,7 @@ import Darwin
 import DiskImageKit
 import Foundation
 import ParbakeVersion
-import Virtualization
+public import Virtualization
 
 /// A directory holding an installed macOS guest.
 ///
@@ -92,7 +92,7 @@ public struct MacOSVMBundle: Sendable {
     }
 
     /// The parsed version line of the guest agent, or nil without one or when it is malformed.
-    public var agentVersionLine: AgentVersionLine? {
+    var agentVersionLine: AgentVersionLine? {
         agentVersion.flatMap { AgentVersionLine($0) }
     }
 

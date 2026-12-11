@@ -3,7 +3,9 @@
 
 import ContainerizationError
 import Foundation
+import LocalAuthentication
 import Testing
+import Virtualization
 import vmnet
 
 @testable import RuntimeMacOS
@@ -185,6 +187,21 @@ struct GuestCredentialsTests {
         try await credentials.preflight()
         try await credentials.preflight()
         #expect(try await credentials.password(for: GuestCredentials.preflightAccount) == nil)
+    }
+
+    @Test
+    func testThePreflightQueryForbidsInteraction() throws {
+        let query = GuestCredentials(service: "svc", access: .creatorOnly).preflightQuery()
+        let context = try #require(query[kSecUseAuthenticationContext as String] as? LAContext)
+        #expect(context.interactionNotAllowed)
+        #expect(query[kSecReturnData as String] == nil)
+        #expect(query[kSecAttrAccount as String] as? String == GuestCredentials.preflightAccount)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func testCreatorOnlyPreflightSucceedsOnAnUnlockedKeychain() async throws {
+        let credentials = GuestCredentials(service: "container-runtime-macos.test.\(UUID().uuidString)", access: .creatorOnly)
+        try await credentials.preflight()
     }
 
     @Test

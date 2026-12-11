@@ -5,6 +5,7 @@ import ContainerResource
 import ContainerRuntimeClient
 import ContainerXPC
 import ContainerizationError
+import ContainerizationExtras
 import ContainerizationOCI
 import Foundation
 import Logging

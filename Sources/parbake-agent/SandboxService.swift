@@ -217,7 +217,7 @@ struct SandboxService: SandboxContext.SimpleServiceProtocol {
     }
 
     func copy(request: CopyRequest, response: RPCWriter<CopyResponse>, context: ServerContext) async throws {
-        return try await unimplemented("copy")
+        try await unimplemented("copy") as Void
     }
 
     func stat(request: StatRequest, context: ServerContext) async throws -> StatResponse {

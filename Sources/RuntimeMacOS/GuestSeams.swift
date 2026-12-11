@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Christian Semmelmann
 // SPDX-License-Identifier: Apache-2.0
 
-import ContainerizationOCI
-import Foundation
+public import ContainerizationOCI
+public import Foundation
 
 /// The part of a macOS virtual machine that the stop and wait logic needs.
 public protocol GuestMachine: AnyObject, Sendable {

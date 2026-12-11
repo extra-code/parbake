@@ -1,0 +1,4 @@
+# check-set-e-suppressed stays off because the scripts call functions in conditions and check each call themselves.
+external-sources=true
+source-path=SCRIPTDIR
+enable=deprecate-which

@@ -44,7 +44,7 @@ struct GuestReachabilityTests {
     @Test
     func testPollReturnsAtOnceWhenTheFirstProbeAnswers() async throws {
         let clock = TestClock()
-        let value = try await GuestReachability.poll(every: .seconds(1), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now }) { 7 }
+        let value = try await GuestReachability.poll(every: .seconds(1), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now }, { 7 })
         #expect(value == 7)
         #expect(clock.sleeps.isEmpty)
     }
@@ -53,11 +53,13 @@ struct GuestReachabilityTests {
     func testPollAnswersOnTheThirdProbe() async throws {
         let clock = TestClock()
         let tally = Tally()
-        let value = try await GuestReachability.poll(every: .seconds(2), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now }) {
-            () async throws -> Int? in
-            tally.add("probe")
-            return tally.all.count == 3 ? 3 : nil
-        }
+        let value = try await GuestReachability.poll(
+            every: .seconds(2), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now },
+            {
+                () async throws -> Int? in
+                tally.add("probe")
+                return tally.all.count == 3 ? 3 : nil
+            })
         #expect(value == 3)
         #expect(clock.sleeps == [.seconds(2), .seconds(2)])
     }
@@ -66,11 +68,13 @@ struct GuestReachabilityTests {
     func testPollReturnsNilWhenTheTimeoutPasses() async throws {
         let clock = TestClock()
         let tally = Tally()
-        let value = try await GuestReachability.poll(every: .seconds(3), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now }) {
-            () async throws -> Int? in
-            tally.add("probe")
-            return nil
-        }
+        let value = try await GuestReachability.poll(
+            every: .seconds(3), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now },
+            {
+                () async throws -> Int? in
+                tally.add("probe")
+                return nil
+            })
         #expect(value == nil)
         #expect(tally.all.count == 5)
     }
@@ -79,11 +83,13 @@ struct GuestReachabilityTests {
     func testPollProbesAtTheDeadlineAndNotPastIt() async throws {
         let clock = TestClock()
         let tally = Tally()
-        let value = try await GuestReachability.poll(every: .seconds(2), timeout: .seconds(30), sleep: { clock.sleep($0) }, now: { clock.now }) {
-            () async throws -> Int? in
-            tally.add("probe")
-            return nil
-        }
+        let value = try await GuestReachability.poll(
+            every: .seconds(2), timeout: .seconds(30), sleep: { clock.sleep($0) }, now: { clock.now },
+            {
+                () async throws -> Int? in
+                tally.add("probe")
+                return nil
+            })
         #expect(value == nil)
         #expect(tally.all.count == 16)
         #expect(clock.sleeps.count == 15)
@@ -94,11 +100,13 @@ struct GuestReachabilityTests {
         let clock = TestClock()
         let start = clock.now
         let tally = Tally()
-        let value = try await GuestReachability.poll(every: .seconds(3), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now }) {
-            () async throws -> Int? in
-            tally.add("probe")
-            return nil
-        }
+        let value = try await GuestReachability.poll(
+            every: .seconds(3), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now },
+            {
+                () async throws -> Int? in
+                tally.add("probe")
+                return nil
+            })
         #expect(value == nil)
         #expect(clock.sleeps == [.seconds(3), .seconds(3), .seconds(3), .seconds(1)])
         #expect(tally.all.count == 5)
@@ -109,11 +117,13 @@ struct GuestReachabilityTests {
     func testPollWithNoTimeoutProbesOnce() async throws {
         let clock = TestClock()
         let tally = Tally()
-        let value = try await GuestReachability.poll(every: .seconds(2), timeout: .zero, sleep: { clock.sleep($0) }, now: { clock.now }) {
-            () async throws -> Int? in
-            tally.add("probe")
-            return nil
-        }
+        let value = try await GuestReachability.poll(
+            every: .seconds(2), timeout: .zero, sleep: { clock.sleep($0) }, now: { clock.now },
+            {
+                () async throws -> Int? in
+                tally.add("probe")
+                return nil
+            })
         #expect(value == nil)
         #expect(tally.all.count == 1)
         #expect(clock.sleeps.isEmpty)
@@ -123,9 +133,11 @@ struct GuestReachabilityTests {
     func testPollPropagatesProbeErrors() async {
         let clock = TestClock()
         await #expect(throws: ProbeError.self) {
-            let _: Int? = try await GuestReachability.poll(every: .seconds(1), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now }) {
-                throw ProbeError("boom")
-            }
+            let _: Int? = try await GuestReachability.poll(
+                every: .seconds(1), timeout: .seconds(10), sleep: { clock.sleep($0) }, now: { clock.now },
+                {
+                    throw ProbeError("boom")
+                })
         }
     }
 

@@ -1,3 +1,5 @@
+<!-- doc_type: reference -->
+
 # Spec: Layer bundles, a read-only layer between the base and a container's overlay
 
 ## Overview

@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Christian Semmelmann
+# SPDX-License-Identifier: Apache-2.0
+
+# Declares the self-hosted runner label that actionlint does not know by default.
+self-hosted-runner:
+  labels:
+    - xcode-27

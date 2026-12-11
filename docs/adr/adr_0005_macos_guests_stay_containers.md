@@ -1,3 +1,5 @@
+<!-- doc_type: explanation -->
+
 # ADR: macOS guests stay containers, not `container machine` machines
 
 ## Metadata

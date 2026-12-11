@@ -1,3 +1,5 @@
+<!-- doc_type: explanation -->
+
 # ADR: The macOS guest agent speaks containerization's SandboxContext protocol over vsock
 
 ## Metadata

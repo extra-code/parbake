@@ -27,7 +27,7 @@ The package's relevant SwiftPM targets are:
 | Target | Kind | Runs | Links |
 |--------|------|------|-------|
 | `ParbakeVersion` | library | host and guest | none |
-| `RuntimeMacOS` | library | host | `ParbakeVersion`, Virtualization, vmnet, Security, DiskImageKit, containerization |
+| `RuntimeMacOS` | library | host | `ParbakeVersion`, Virtualization, vmnet, Security, LocalAuthentication, DiskImageKit, containerization |
 | `container-runtime-macos` | executable, XPC service | host, user's launchd domain | `RuntimeMacOS`, `ParbakeVersion`, apple/container, Virtualization, vmnet |
 | `parbake` | executable, CLI | host, user's terminal | `RuntimeMacOS`, `ParbakeVersion`, Virtualization, AppKit |
 | `parbake-agent` | executable, daemon | guest | `ParbakeVersion`, containerization, grpc-swift-2 |
@@ -157,7 +157,7 @@ code does not inspect Git, and the tag is never inferred with `git describe`.
 | Target | May import | Never imports |
 |--------|-----------|---------------|
 | `ParbakeVersion` | nothing | anything |
-| `RuntimeMacOS` | Virtualization, vmnet, Security, DiskImageKit, containerization, `ParbakeVersion` | AppKit |
+| `RuntimeMacOS` | Virtualization, vmnet, Security, LocalAuthentication, DiskImageKit, containerization, `ParbakeVersion` | AppKit |
 | `container-runtime-macos` | `RuntimeMacOS`, apple/container, Virtualization, vmnet, `ParbakeVersion` | AppKit |
 | `parbake` | `RuntimeMacOS`, Virtualization, `ParbakeVersion`; AppKit only in `Setup.swift` | — |
 | `parbake-agent` | containerization, grpc-swift-2, swift-nio, `ParbakeVersion` | `RuntimeMacOS`, Virtualization, AppKit |

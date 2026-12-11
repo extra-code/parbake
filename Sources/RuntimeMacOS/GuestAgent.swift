@@ -3,8 +3,8 @@
 
 import Containerization
 import ContainerizationError
-import ContainerizationOCI
-import Foundation
+public import ContainerizationOCI
+public import Foundation
 import GRPCCore
 import NIOPosix
 import ParbakeVersion

@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Christian Semmelmann
 # SPDX-License-Identifier: Apache-2.0
+# Kind: TOOL
+# bash-floor: 3.2
 
 # --- usage ---
 # Runs the published Parbake packages end to end in an isolated sandbox: verify, install, boot a

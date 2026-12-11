@@ -282,4 +282,3 @@ private func copyFailed(from: String, to: String, cause: any Error) -> any Error
 private func layerOfLayer(path: String) -> any Error {
     RuntimeFailure.unsupported("\(path) is a layer bundle; a layer stacks on a base bundle only")
 }
-
