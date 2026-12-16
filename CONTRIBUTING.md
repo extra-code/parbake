@@ -34,7 +34,7 @@ The other requirements are in the [README](README.md#requirements). Builds are s
 | `task coverage` | print line coverage per module; it reports and sets no threshold |
 | `task install` | install the signed plugin into `INSTALL_ROOT` (default `/usr/local`) |
 
-`.swift-version` pins the Swift patch version; `task lint:swift` fails on another toolchain. A compiler warning fails `task build` and `task test`.
+`.swift-version` holds the lowest Swift patch version. `task lint:swift` fails on an older patch and on another minor version. A compiler warning fails `task build` and `task test`.
 `task check` does not boot a guest. For a change to the runtime, the guest agent or parbake,
 boot one with `scripts/dev-env.sh up` and `scripts/dev-env.sh run <bundle>`.
 

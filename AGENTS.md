@@ -54,7 +54,7 @@ commit"; commits use `--no-verify`.
   `/usr/bin/hdiutil` (`.hdiutil`) and macOS 27 for ASIF (`.asif`).
 - Fresh gate: `task clean check`.
 - Formatting: `task fmt` (swift-format with `.swift-format`, shfmt with the style of `.editorconfig`).
-- Pins: `.swift-version` pins the Swift patch version, and `lint:swift` fails on another toolchain. `Package.swift` enables the upcoming and experimental
+- Pins: `.swift-version` holds the lowest Swift patch version. `lint:swift` fails on an older patch and on another minor version. The workflows select the Xcode that ships exactly that version. `Package.swift` enables the upcoming and experimental
   Swift features for every target in one loop.
 - Shell: a new script carries the `# Kind:` and `# bash-floor: 3.2` header lines after the SPDX lines.
   `lint:workflows` requires `defaults.run.shell: bash` in every workflow with a `run:` step;
