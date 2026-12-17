@@ -152,7 +152,7 @@ tasks:
     cmds:
       - |
         if [ ! -f .swift-version ]; then
-          echo "error: .swift-version is missing; it must hold the pinned toolchain as X.Y.Z" >&2
+          echo "error: .swift-version is missing; it must hold the lowest toolchain as X.Y.Z" >&2
           exit 1
         fi
         pin=$(cat .swift-version)
@@ -161,8 +161,8 @@ tasks:
           exit 1
         fi
         have=$({{.SWIFT}} --version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)[ (].*/\1/p' | head -n 1)
-        if [ "$have" != "$pin" ]; then
-          echo "error: the toolchain is Swift ${have:-unknown}, .swift-version pins $pin" >&2
+        if [ -z "$have" ] || [ "${have%.*}" != "${pin%.*}" ] || [ "${have##*.}" -lt "${pin##*.}" ]; then
+          echo "error: the toolchain is Swift ${have:-unknown}, .swift-version needs ${pin%.*}.x from $pin on" >&2
           exit 1
         fi
       - |
